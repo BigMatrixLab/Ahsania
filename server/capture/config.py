@@ -12,6 +12,13 @@ class Settings(BaseSettings):
     storage_dir: Path = Path("storage")
     session_hours: int = 12
     cookie_secure: bool = True
+    # "strict" for same-origin; "none" when the web app is on another host (needs cookie_secure).
+    cookie_samesite: str = "strict"
+    # Extra browser origins when the frontend is not served through the same-origin /api proxy.
+    cors_origins: list[str] = []
+    cors_origin_regex: str | None = (
+        r"https://([a-z0-9-]+\.)*big-matrix\.com|https://.*\.(pages|workers)\.dev|http://(127\.0\.0\.1|localhost)(:\d+)?"
+    )
     extraction_enabled: bool = False
     max_pages: int = 20
     max_page_bytes: int = 15 * 1024 * 1024

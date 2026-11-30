@@ -5,6 +5,8 @@ server/.venv/
 server/.devdata*/
 server/storage/
 server/.env
+# Local frontend env (keep web/.env.production committed for Cloudflare builds)
+web/.env
 web/node_modules/
 web/dist/
 web/public/tesseract/

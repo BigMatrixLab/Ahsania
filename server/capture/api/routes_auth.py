@@ -36,19 +36,30 @@ def login(
         max_age=settings.session_hours * 3600,
         httponly=True,
         secure=settings.cookie_secure,
-        samesite="strict",
+        samesite=settings.cookie_samesite,  # type: ignore[arg-type]
         path="/",
     )
     return UserOut.model_validate(user)
 
 
 @router.post("/auth/logout", status_code=204)
-def logout(request: Request, response: Response, db: Session = Depends(get_db)) -> None:
+def logout(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> None:
     token = request.cookies.get(SESSION_COOKIE)
     if token:
         revoke_token(db, token)
         db.commit()
-    response.delete_cookie(SESSION_COOKIE, path="/")
+    # Must match set_cookie attrs or browsers keep SameSite=None; Secure cookies.
+    response.delete_cookie(
+        SESSION_COOKIE,
+        path="/",
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,  # type: ignore[arg-type]
+    )
 
 
 @router.get("/me", response_model=UserOut)

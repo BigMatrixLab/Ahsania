@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
+import { apiUrl } from "../api/client";
 import type { FileOut, SourceBox } from "../api/types";
 import { card, secondaryButton } from "../ui/styles";
 
@@ -38,7 +39,7 @@ export function PageViewer({ files, marks = [] }: { files: FileOut[]; marks?: So
         <TransformComponent wrapperClass="!w-full" contentClass="!w-full">
           <div className="relative w-full">
             <img
-              src={`/api/files/${file.id}`}
+              src={apiUrl(`/api/files/${file.id}`)}
               alt={`Page ${current + 1}`}
               className="w-full rounded-lg border border-ink-200"
               onLoad={(e) => setSize({ id: file.id, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}

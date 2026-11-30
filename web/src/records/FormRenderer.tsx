@@ -1,5 +1,6 @@
 import { AlertTriangle, Check, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { apiUrl } from "../api/client";
 import type { AiColour, AiField, Extraction, FieldDef, FileOut, SourceBox } from "../api/types";
 import { useHtmlImage } from "../imaging/useHtmlImage";
 import { card, inputClass, quietButton, secondaryButton } from "../ui/styles";
@@ -172,7 +173,7 @@ function AiTag({ colour }: { colour: AiColour }) {
 
 /** The part of the photo a value was read from, shown right under the field: on a phone the full page is out of view. */
 function SourceSnippet({ file, box }: { file: FileOut; box: SourceBox["box"] }) {
-  const url = `/api/files/${file.id}`;
+  const url = apiUrl(`/api/files/${file.id}`);
   const { image } = useHtmlImage(url);
   if (!image) return null;
   const pad = 14;

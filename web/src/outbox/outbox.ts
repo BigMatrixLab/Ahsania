@@ -1,4 +1,4 @@
-import { errorMessage } from "../api/client";
+import { apiUrl, errorMessage } from "../api/client";
 import { getDb, type OutboxItem, type OutboxMeta } from "../storage/idb";
 import { newId } from "../storage/id";
 
@@ -46,7 +46,7 @@ export async function sendItem(item: OutboxItem, fetchImpl: typeof fetch = fetch
   item.pages.forEach((bytes, i) => form.append("pages", new Blob([bytes], { type: "image/jpeg" }), `page-${i + 1}.jpg`));
   let res: Response;
   try {
-    res = await fetchImpl("/api/records", { method: "POST", body: form, credentials: "same-origin" });
+    res = await fetchImpl(apiUrl("/api/records"), { method: "POST", body: form, credentials: "include" });
   } catch {
     return { outcome: "retry", error: "No connection — will retry" };
   }

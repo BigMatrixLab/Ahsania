@@ -1,6 +1,7 @@
 import { ChevronRight, Download, Search, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
+import { apiUrl } from "../api/client";
 import { usePatients } from "../api/hooks";
 import { useCurrentUser } from "../auth/RequireAuth";
 import { EmptyState } from "../ui/EmptyState";
@@ -29,7 +30,7 @@ export default function PatientsPage() {
         subtitle="Each patient needs an approved CT/MRI and a follow-up X-ray to make a pair for the study."
         actions={
           me.role === "admin" && all.length > 0 ? (
-            <a href="/api/export" download className={secondaryButton}>
+            <a href={apiUrl("/api/export")} download className={secondaryButton}>
               <Download aria-hidden="true" className="size-4" />
               Download dataset
             </a>

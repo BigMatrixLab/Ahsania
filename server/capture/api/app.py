@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import sessionmaker
 
 from capture.api import routes_admin, routes_auth, routes_dataset, routes_files, routes_hospital, routes_records, routes_templates
@@ -25,6 +26,16 @@ def create_app(settings: Settings | None = None, session_factory: sessionmaker |
     app.state.sessionmaker = session_factory or make_sessionmaker(settings.database_url)
     app.state.id_reader = IdReader(settings)  # loads PaddleOCR on the first read
     app.state.hospital = make_hospital(settings)
+
+    if settings.cors_origins or settings.cors_origin_regex:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origins or [],
+            allow_origin_regex=settings.cors_origin_regex,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
 
     @app.get("/api/health")
     def health() -> dict[str, bool]:

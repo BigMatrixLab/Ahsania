@@ -1,3 +1,19 @@
+/**
+ * HTTP client for the capture API.
+ *
+ * Production: `VITE_API_BASE_URL` (Cloudflare tunnel), e.g. https://ahsania.big-matrix.com.
+ * Local/dev (unset): same-origin `/api/*` via the Vite proxy to 127.0.0.1:8099.
+ */
+
+/** Backend origin with no trailing slash; empty means same-origin / Vite proxy. */
+export const API_BASE = String(import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+
+/** Absolute or same-origin URL for an `/api/...` path. */
+export function apiUrl(path: string): string {
+  const p = path.startsWith("/") ? path : `/${path}`;
+  return `${API_BASE}${p}`;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
@@ -17,7 +33,8 @@ export function errorMessage(status: number, body: unknown): string {
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
-  const res = await fetch(`/api${path}`, { credentials: "same-origin", ...init, headers });
+  // Cross-origin tunnel needs include; same-origin still sends cookies either way.
+  const res = await fetch(apiUrl(`/api${path}`), { credentials: "include", ...init, headers });
   if (res.status === 204) return undefined as T;
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, errorMessage(res.status, body));
