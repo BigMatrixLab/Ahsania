@@ -12,7 +12,7 @@ export function pairStatus(patient: PatientSummary): { label: string; done: bool
   return { label: "X-ray report only, needs the image", done: false };
 }
 
-function smoking(profile: Record<string, unknown>): string | null {
+export function smoking(profile: Record<string, unknown>): string | null {
   const status = profile.smoking_status;
   if (status === "never") return "never smoked";
   if (status !== "former" && status !== "current") return null;

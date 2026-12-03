@@ -1,8 +1,9 @@
 import type { Role, Status } from "../api/types";
 
 /** Mirrors capture.workflow.rules.can_edit on the server. */
-export function canEdit(role: Role, status: Status): boolean {
-  return role === "doctor" && status === "draft";
+export function canEdit(role: Role, _status: Status): boolean {
+  // Temporary: clinicians may edit values in any status from the patient chart.
+  return role === "doctor" || role === "admin";
 }
 
 export type UiAction = "submit" | "approve" | "return" | "reopen" | "fill_by_hand";

@@ -48,7 +48,7 @@ export default function CapturePage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="max-w-4xl">
       <PageHeader title="New capture" subtitle={template && step !== "template" ? template.title : "Photograph a report or film, and the form is filled in for you to check."} />
       <ol aria-label="Progress" className="mb-6 grid grid-cols-3 gap-2">
         {STEPS.map((s, i) => {

@@ -29,7 +29,7 @@ export default function AccountsPage() {
             <AccountTable accounts={accounts.data} myId={me.id} />
           )}
         </div>
-        <div className="lg:col-start-2 lg:row-start-1 lg:sticky lg:top-24">
+        <div className="lg:col-start-2 lg:row-start-1 lg:sticky lg:top-16">
           <CreateAccount />
         </div>
       </div>
@@ -87,7 +87,7 @@ function AccountRow({ account: a, isMe }: { account: Account; isMe: boolean }) {
       <td className="inline-block pr-3 text-ink-700 md:table-cell md:px-4 md:py-3.5">{a.username}</td>
       <td className="inline-block pr-3 text-ink-700 md:table-cell md:px-4 md:py-3.5">{ROLE_LABEL[a.role]}</td>
       <td className="inline-block md:table-cell md:px-4 md:py-3.5">
-        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${a.active ? "bg-brand-50 text-brand-800" : "bg-amber-100 text-amber-900"}`}>
+        <span className={`inline-flex items-center gap-1.5 rounded border px-2 py-px text-[0.6875rem] font-semibold ${a.active ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-300 bg-amber-100 text-amber-900"}`}>
           <span aria-hidden="true" className={`size-1.5 rounded-full ${a.active ? "bg-brand-600" : "bg-amber-600"}`} />
           {a.active ? "Active" : "Deactivated"}
         </span>

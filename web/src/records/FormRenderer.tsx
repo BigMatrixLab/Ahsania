@@ -63,10 +63,12 @@ export function FormRenderer({ fields, values, onChange, errors, readOnly, flags
   const groups = groupBySection(fields);
   if (readOnly) {
     return (
-      <div className="space-y-3">
-        {groups.map((group, i) => (
-          <ReadOnlyBlock key={group.name ?? i} name={group.name} fields={group.fields} ctx={ctx} />
-        ))}
+      <div className="@container">
+        <div className="space-y-3 @3xl:columns-2 @3xl:gap-3 @3xl:space-y-0 [&>section]:break-inside-avoid @3xl:[&>section]:mb-3">
+          {groups.map((group, i) => (
+            <ReadOnlyBlock key={group.name ?? i} name={group.name} fields={group.fields} ctx={ctx} />
+          ))}
+        </div>
       </div>
     );
   }
@@ -126,19 +128,19 @@ function Section({ name, fields, ctx, startOpen }: { name: string; fields: Field
   }, [problems]);
 
   return (
-    <section className="overflow-hidden rounded-xl border border-ink-200 bg-white">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-ink-50">
-        <span className="flex-1 font-semibold text-ink-900">{name}</span>
-        {needed > 0 && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{needed} needed</span>}
-        <span className="text-sm tabular-nums text-ink-600">
+    <section className="overflow-hidden rounded-md border border-ink-200 bg-white shadow-panel">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center gap-3 bg-ink-50 px-3.5 py-2 text-left transition-colors hover:bg-ink-100">
+        <span className="flex-1 text-xs font-semibold uppercase tracking-wider text-ink-800">{name}</span>
+        {needed > 0 && <span className="rounded border border-amber-300 bg-amber-100 px-1.5 py-px text-[0.6875rem] font-semibold text-amber-900">{needed} needed</span>}
+        <span className="text-xs tabular-nums text-ink-600">
           {answered} of {shown.length}
         </span>
         <ChevronDown aria-hidden="true" className={`size-5 shrink-0 text-ink-500 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
       </button>
-      <div aria-hidden="true" className="h-0.5 bg-ink-100">
+      <div aria-hidden="true" className="h-0.5 bg-ink-200">
         <div className="h-full bg-brand-500 transition-[width] duration-300" style={{ width: shown.length === 0 ? "0%" : `${(answered / shown.length) * 100}%` }} />
       </div>
-      <div hidden={!open} className="grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2">
+      <div hidden={!open} className="grid gap-x-5 gap-y-3.5 border-t border-ink-200 p-3.5 sm:grid-cols-2 2xl:grid-cols-3">
         {fields.map((field) => (
           <FieldView key={field.key} field={field} parts={[field.key]} ctx={ctx} />
         ))}
@@ -219,7 +221,7 @@ function HospitalNote({ ctx, path }: { ctx: Context; path: string }) {
   const note = hospitalNote(ctx.hospital, path, ctx.values[path]);
   if (!note) return null;
   if (note.kind === "from") {
-    return <p className="mt-1 inline-block rounded-full bg-cyan-50 px-2 py-0.5 text-xs font-medium text-cyan-900 ring-1 ring-cyan-200">From hospital</p>;
+    return <p className="mt-1 inline-block rounded border border-cyan-200 bg-cyan-50 px-1.5 py-px text-[0.6875rem] font-semibold text-cyan-900">From hospital</p>;
   }
   return (
     <p className="mt-1 flex gap-1 text-sm text-amber-800">
@@ -258,7 +260,7 @@ function FieldView({ field, parts, ctx }: { field: FieldDef; parts: PathPart[]; 
   const touch = () => ctx.touch(path, ai);
   const stars = field.required ? <span aria-hidden="true" className="text-red-700"> *</span> : null;
   const shell = (children: ReactNode, wide = false) => (
-    <div data-ai={ai?.colour} data-field={path} onFocus={touch} onClick={touch} className={`${wide ? "sm:col-span-2" : ""} ${ai ? (SHELL[ai.colour] ?? "") : ""}`}>
+    <div data-ai={ai?.colour} data-field={path} onFocus={touch} onClick={touch} className={`${wide ? "sm:col-span-2 2xl:col-span-3" : ""} ${ai ? (SHELL[ai.colour] ?? "") : ""}`}>
       {children}
       <Snippet ctx={ctx} path={path} ai={ai} />
     </div>
@@ -268,7 +270,7 @@ function FieldView({ field, parts, ctx }: { field: FieldDef; parts: PathPart[]; 
     return shell(
       <>
         <div className="flex items-center justify-between gap-3">
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium text-ink-800">
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem] font-medium text-ink-800">
             <span id={labelId}>
               {labelOf(field)}
               {stars}
@@ -297,7 +299,7 @@ function FieldView({ field, parts, ctx }: { field: FieldDef; parts: PathPart[]; 
     return shell(
       <>
         <div className="flex items-center gap-1.5">
-          <span id={labelId} className="text-sm font-medium text-ink-800">
+          <span id={labelId} className="text-[0.8125rem] font-medium text-ink-800">
             {labelOf(field)}
             {stars}
           </span>
@@ -315,7 +317,7 @@ function FieldView({ field, parts, ctx }: { field: FieldDef; parts: PathPart[]; 
   return shell(
     <>
       <div className="flex items-center gap-1.5">
-        <label htmlFor={id} className="text-sm font-medium text-ink-800">
+        <label htmlFor={id} className="text-[0.8125rem] font-medium text-ink-800">
           {labelOf(field)}
           {stars}
         </label>
@@ -369,11 +371,11 @@ function Choice({
     <div role="radiogroup" aria-labelledby={labelledBy} className={`flex gap-1.5 ${inline ? "shrink-0" : "flex-wrap"}`}>
       {options.map((option) => {
         const selected = value === option.value;
-        const tone = selected ? "border-brand-700 bg-brand-700 text-white" : `bg-white text-ink-800 hover:bg-brand-50 ${invalid ? "border-red-500" : "border-ink-300"}`;
+        const tone = selected ? "border-brand-700 bg-brand-700 text-white shadow-sm" : `bg-white text-ink-800 hover:bg-brand-50 ${invalid ? "border-red-500" : "border-ink-300"}`;
         return (
           <label
             key={option.label}
-            className={`relative inline-flex min-h-11 min-w-12 cursor-pointer items-center justify-center rounded-lg border px-3.5 text-sm font-medium transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600 ${tone}`}
+            className={`relative inline-flex min-h-10 min-w-12 cursor-pointer items-center justify-center rounded border px-3 text-[0.8125rem] font-medium md:min-h-8 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600 ${tone}`}
           >
             <input
               type="radio"
@@ -442,16 +444,25 @@ function ReadOnlyBlock({ name, fields, ctx }: { name: string | null; fields: Fie
   const filled = shown.filter((f) => !isEmptyValue(ctx.values[f.key]));
   const blank = shown.filter((f) => isEmptyValue(ctx.values[f.key])).map(labelOf);
   return (
-    <section className={card}>
-      {name && <h2 className="mb-3 text-base font-semibold text-ink-900">{name}</h2>}
-      {filled.length > 0 && (
-        <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-          {filled.map((field) => (
-            <ReadOnlyField key={field.key} field={field} parts={[field.key]} ctx={ctx} />
-          ))}
-        </dl>
+    <section className="overflow-hidden rounded-md border border-ink-200 bg-white shadow-panel">
+      {name && (
+        <header className="flex min-h-10 items-center gap-2 border-b border-ink-200 bg-ink-50 px-3.5 py-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-700">{name}</h2>
+          <span className="ml-auto text-xs tabular-nums text-ink-500">
+            {filled.length} of {shown.length}
+          </span>
+        </header>
       )}
-      {blank.length > 0 && <p className={`text-sm text-ink-600 ${filled.length > 0 ? "mt-3" : ""}`}>Not recorded: {blank.join(", ")}</p>}
+      <div className="p-3.5">
+        {filled.length > 0 && (
+          <dl className="grid gap-x-6 gap-y-3 @md:grid-cols-2">
+            {filled.map((field) => (
+              <ReadOnlyField key={field.key} field={field} parts={[field.key]} ctx={ctx} />
+            ))}
+          </dl>
+        )}
+        {blank.length > 0 && <p className={`text-xs leading-relaxed text-ink-500 ${filled.length > 0 ? "mt-3 border-t border-ink-100 pt-2.5" : ""}`}>Not recorded: {blank.join(", ")}</p>}
+      </div>
     </section>
   );
 }
@@ -471,12 +482,12 @@ function ReadOnlyField({ field, parts, ctx }: { field: FieldDef; parts: PathPart
     return (
       <div className="space-y-2 sm:col-span-2">
         {items.map((item, i) => (
-          <div key={i} className="rounded-xl bg-ink-50 p-3">
+          <div key={i} className="rounded border border-ink-200 bg-ink-50 p-3">
             <p className="mb-2 text-sm font-semibold text-ink-800">
               {labelOf(field)}
               {field.repeat ? ` ${i + 1}` : ""}
             </p>
-            <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+            <dl className="grid gap-x-6 gap-y-2 @md:grid-cols-2">
               {field.fields
                 .filter((sub) => !isEmptyValue(getIn(item, [sub.key])))
                 .map((sub) => (
@@ -492,8 +503,8 @@ function ReadOnlyField({ field, parts, ctx }: { field: FieldDef; parts: PathPart
   const flag = ctx.flags[path];
   return (
     <div data-ai={ai?.colour} data-field={path} className={field.type === "text" ? "sm:col-span-2" : undefined}>
-      <dt className="text-xs font-medium text-ink-600">{labelOf(field)}</dt>
-      <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-900">
+      <dt className="text-[0.6875rem] font-semibold uppercase tracking-wide text-ink-500">{labelOf(field)}</dt>
+      <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-900">
         <span className="whitespace-pre-wrap">{isEmptyValue(value) ? "—" : formatted(field, value)}</span>
         {ai && <AiTag colour={ai.colour} />}
         {(ai?.sources.length ?? 0) > 0 && (
@@ -521,7 +532,7 @@ function display(value: unknown): string {
   return typeof value === "number" || typeof value === "string" ? String(value) : "";
 }
 
-function NumberInput({ id, value, unit, onChange, className }: { id: string; value: unknown; unit?: string; onChange: (v: unknown) => void; className: string }) {
+export function NumberInput({ id, value, unit, onChange, className }: { id: string; value: unknown; unit?: string; onChange: (v: unknown) => void; className: string }) {
   const [text, setText] = useState(display(value));
   useEffect(() => {
     // Only resync when the stored value changed from outside (e.g. a reload), never while typing "2." -> 2.

@@ -4,11 +4,11 @@ import { availableActions, canDelete, canEdit } from "./permissions";
 describe("canEdit", () => {
   it.each([
     ["doctor", "draft", true],
-    ["doctor", "processing", false],
-    ["doctor", "pending_admin", false],
-    ["doctor", "approved", false],
-    ["admin", "draft", false],
-    ["admin", "pending_admin", false],
+    ["doctor", "processing", true],
+    ["doctor", "pending_admin", true],
+    ["doctor", "approved", true],
+    ["admin", "draft", true],
+    ["admin", "pending_admin", true],
   ] as const)("%s on %s -> %s", (role, status, expected) => {
     expect(canEdit(role, status)).toBe(expected);
   });

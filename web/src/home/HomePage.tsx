@@ -1,5 +1,4 @@
-import { Camera, CornerUpLeft, FileSearch, Inbox, UserPlus, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { Camera, CornerUpLeft, FileSearch, FileText, Inbox, UserPlus, type LucideIcon } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { useRecords } from "../api/hooks";
 import { useCurrentUser } from "../auth/RequireAuth";
@@ -7,8 +6,9 @@ import { useOutbox } from "../outbox/OutboxContext";
 import { RecordList } from "../records/RecordList";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
+import { Panel } from "../ui/Panel";
 import { ListSkeleton } from "../ui/Skeleton";
-import { secondaryButton, sectionTitle } from "../ui/styles";
+import { secondaryButton } from "../ui/styles";
 
 function greeting(now = new Date()): string {
   const hour = now.getHours();
@@ -20,7 +20,7 @@ export default function HomePage() {
   const location = useLocation();
   const notice = (location.state as { notice?: string } | null)?.notice;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {notice && (
         <Notice tone="ok" role="status">
           {notice}
@@ -31,18 +31,18 @@ export default function HomePage() {
   );
 }
 
-/** The two ways to start work. `primary` is the one most visits begin with, so it carries the colour. */
+/** A launcher on the dashboard's side panel. `primary` is the one most visits begin with. */
 function ActionCard({ to, icon: Icon, title, text, primary = false }: { to: string; icon: LucideIcon; title: string; text: string; primary?: boolean }) {
-  const tone = primary ? "bg-brand-700 text-white shadow-float hover:bg-brand-800 active:bg-brand-900" : "border border-ink-200 bg-white text-ink-900 hover:border-brand-400 hover:bg-brand-50/40 active:bg-brand-50";
+  const tone = primary ? "border-brand-700 bg-brand-700 text-white hover:bg-brand-800 active:bg-brand-900" : "border-ink-200 bg-white text-ink-900 hover:border-brand-400 hover:bg-brand-50/50";
   const chip = primary ? "bg-white/15 text-white" : "bg-brand-50 text-brand-700";
   return (
-    <Link to={to} className={`flex min-h-28 flex-col justify-between rounded-xl p-4 transition-colors lg:min-h-0 lg:flex-row lg:items-center lg:justify-start lg:gap-4 ${tone}`}>
-      <span aria-hidden="true" className={`grid size-11 shrink-0 place-items-center rounded-lg ${chip}`}>
-        <Icon className="size-6" />
+    <Link to={to} className={`flex items-center gap-3 rounded border p-3 transition-colors ${tone}`}>
+      <span aria-hidden="true" className={`grid size-9 shrink-0 place-items-center rounded ${chip}`}>
+        <Icon className="size-5" />
       </span>
-      <span className="mt-3 block lg:mt-0">
-        <span className="block text-base font-semibold">{title}</span>
-        <span className={`mt-0.5 block text-sm ${primary ? "text-brand-100" : "text-ink-700"}`}>{text}</span>
+      <span className="block min-w-0">
+        <span className="block text-sm font-semibold">{title}</span>
+        <span className={`mt-px block text-xs ${primary ? "text-brand-100" : "text-ink-600"}`}>{text}</span>
       </span>
     </Link>
   );
@@ -61,23 +61,19 @@ function DoctorHome({ name }: { name: string }) {
 
   return (
     <>
-      <PageHeader title={`${greeting()}, ${name}`} subtitle="Start a capture, or pick up where you left off." />
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-8">
-        <div className="space-y-4 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-24">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
-            <ActionCard primary to="/capture" icon={Camera} title="New capture" text="Photo of a report or film" />
-            <ActionCard to="/import-patient" icon={UserPlus} title="Import patient" text="From the hospital system" />
-          </div>
-          <nav aria-label="My records" className="grid grid-cols-3 divide-x divide-ink-200 overflow-hidden rounded-xl border border-ink-200 bg-white">
-            <CountTile to="/records?status=draft&mine=1" label="Drafts" count={drafts.data?.length} />
-            <CountTile to="/records?status=pending_admin&mine=1" label="With admin" count={waitingForAdmin.data?.length} />
-            <CountTile to="/records?status=approved&mine=1" label="Done" count={approved.data?.length} />
-          </nav>
-        </div>
+      <PageHeader title={`${greeting()}, ${name}`} subtitle="Your worklist: start a capture, or pick up where you left off." />
 
-        <div className="space-y-6 lg:col-start-1 lg:row-start-1">
+      <nav aria-label="My records" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <CountTile to="/records?status=draft&mine=1" label="Drafts" count={drafts.data?.length} accent="border-t-blue-500" />
+        <CountTile to="/records?status=processing&mine=1" label="Being read" count={reading.data?.length} accent="border-t-ink-400" />
+        <CountTile to="/records?status=pending_admin&mine=1" label="With admin" count={waitingForAdmin.data?.length} accent="border-t-violet-500" />
+        <CountTile to="/records?status=approved&mine=1" label="Done" count={approved.data?.length} accent="border-t-emerald-500" />
+      </nav>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+        <div className="space-y-4">
           {(waiting.length > 0 || outbox.othersWaiting > 0 || refused.length > 0) && (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {waiting.length > 0 && (
                 <Notice tone="warn">
                   <p className="font-medium">{waiting.length} waiting to upload</p>
@@ -100,33 +96,30 @@ function DoctorHome({ name }: { name: string }) {
             </div>
           )}
           {sentBack.length > 0 && (
-            <ListSection icon={CornerUpLeft} title="Sent back to me" tone="text-amber-800">
+            <Panel title="Sent back to me" icon={CornerUpLeft} tone="text-amber-800" count={sentBack.length} flush>
               <RecordList records={sentBack} empty="" />
-            </ListSection>
+            </Panel>
           )}
           {(reading.data?.length ?? 0) > 0 && (
-            <ListSection icon={FileSearch} title="Being read">
+            <Panel title="Being read" icon={FileSearch} count={reading.data?.length} flush>
               <RecordList records={reading.data ?? []} empty="" />
-            </ListSection>
+            </Panel>
           )}
-          <ListSection title="My drafts">
+          <Panel title="My drafts" icon={FileText} count={otherDrafts.length} flush>
             {drafts.isPending ? <ListSkeleton rows={2} /> : <RecordList records={otherDrafts} empty="No drafts. Start with a new capture or import a patient." />}
-          </ListSection>
+          </Panel>
         </div>
+
+        <aside className="space-y-4 lg:sticky lg:top-16">
+          <Panel title="Quick actions">
+            <div className="space-y-2">
+              <ActionCard primary to="/capture" icon={Camera} title="New capture" text="Photo of a report or film" />
+              <ActionCard to="/import-patient" icon={UserPlus} title="Import patient" text="From the hospital system" />
+            </div>
+          </Panel>
+        </aside>
       </div>
     </>
-  );
-}
-
-function ListSection({ title, icon: Icon, tone = "text-ink-900", children }: { title: string; icon?: LucideIcon; tone?: string; children: ReactNode }) {
-  return (
-    <section className="space-y-3">
-      <h2 className={`flex items-center gap-2 ${sectionTitle} ${tone}`}>
-        {Icon && <Icon aria-hidden="true" className="size-4.5" />}
-        {title}
-      </h2>
-      {children}
-    </section>
   );
 }
 
@@ -140,24 +133,24 @@ function AdminHome() {
         title="Waiting for admin"
         titleAddon={
           count ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-2.5 py-0.5 text-sm font-semibold tabular-nums text-violet-800">
+            <span className="inline-flex items-center gap-1.5 rounded border border-violet-200 bg-violet-50 px-2 py-px text-sm font-semibold tabular-nums text-violet-800">
               <Inbox aria-hidden="true" className="size-4" />
               {count}
             </span>
           ) : undefined
         }
-        subtitle="Oldest first. Open a record to check the values, then approve it or send it back."
+        subtitle="Review queue, oldest first. Open a record to check the values, then approve it or send it back."
       />
       {queue.isPending ? <ListSkeleton /> : <RecordList records={oldestFirst} empty="Nothing is waiting. Records appear here when a doctor sends them." />}
     </section>
   );
 }
 
-function CountTile({ to, label, count }: { to: string; label: string; count: number | undefined }) {
+function CountTile({ to, label, count, accent }: { to: string; label: string; count: number | undefined; accent: string }) {
   return (
-    <Link to={to} className="flex flex-col gap-0.5 px-4 py-3 transition-colors hover:bg-brand-50/50 active:bg-brand-50">
-      <span className="text-2xl font-semibold tabular-nums leading-none text-ink-900">{count ?? "…"}</span>
-      <span className="text-sm text-ink-700">{label}</span>
+    <Link to={to} className={`flex flex-col gap-1 rounded-md border border-t-[3px] border-ink-200 bg-white px-4 py-3 shadow-panel transition-colors hover:bg-brand-50/40 ${accent}`}>
+      <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-ink-600">{label}</span>
+      <span className="text-3xl font-semibold leading-none tabular-nums text-ink-900">{count ?? "…"}</span>
     </Link>
   );
 }

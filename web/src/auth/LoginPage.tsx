@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { ClipboardCheck, ShieldCheck, Stethoscope } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { api, json } from "../api/client";
@@ -31,66 +32,67 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="relative min-h-dvh overflow-hidden">
-      <img
-        src="/login-hospital-bg.jpg"
-        alt=""
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 size-full object-cover object-center"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-br from-brand-950/80 via-brand-900/65 to-brand-950/75"
-      />
-
-      <div className="relative grid min-h-dvh lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <div className="flex flex-col items-center justify-center gap-8 px-6 pb-6 pt-[max(2rem,env(safe-area-inset-top))] text-white lg:items-start lg:px-16 lg:py-14">
-          <div className="flex w-fit items-center gap-4 rounded-xl bg-white px-4 py-3 lg:gap-5 lg:px-5 lg:py-4">
-            <img src="/logo-amcgh.png" alt="Ahsania Mission Cancer & General Hospital" className="h-12 w-auto lg:h-16" />
-            <span aria-hidden="true" className="h-10 w-px bg-ink-200 lg:h-12" />
-            <img src="/logo-bigmatrix.png" alt="Big-Matrix Lab, Research & Development" className="h-9 w-auto lg:h-11" />
-            <img src="/logo-nsu.png" alt="North South University" className="h-12 w-auto lg:h-16" />
+    <main className="grid min-h-dvh bg-paper lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      {/* Identity panel */}
+      <section className="relative hidden overflow-hidden bg-navy-900 text-white lg:block">
+        <img src="/login-hospital-bg.jpg" alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 size-full object-cover object-center opacity-25 mix-blend-luminosity" />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-br from-navy-950/90 via-navy-900/85 to-brand-800/70" />
+        <div className="relative flex h-full flex-col justify-between p-12">
+          <div className="flex w-fit items-center gap-4 rounded bg-white px-4 py-3">
+            <img src="/logo-amcgh.png" alt="Ahsania Mission Cancer & General Hospital" className="h-12 w-auto" />
+            <span aria-hidden="true" className="h-10 w-px bg-ink-200" />
+            <img src="/logo-bigmatrix.png" alt="Big-Matrix Lab, Research & Development" className="h-9 w-auto" />
+            <img src="/logo-nsu.png" alt="North South University" className="h-12 w-auto" />
           </div>
-          <h1 className="text-center text-4xl font-semibold tracking-tight lg:text-left lg:text-5xl">AMCGH Data Capture</h1>
+          <div className="max-w-lg">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-200">Clinical Data Platform</p>
+            <h1 className="mt-3 text-4xl font-semibold leading-tight tracking-tight">AMCGH Data Capture</h1>
+            <p className="mt-4 text-base leading-relaxed text-white/75">Structured patient records for the lung cancer imaging study: capture reports and films, review the values, and approve them for the research dataset.</p>
+            <ul className="mt-8 space-y-3 text-sm text-white/85">
+              <li className="flex items-center gap-3">
+                <Stethoscope aria-hidden="true" className="size-5 text-brand-300" />
+                Patient chart with the study's clinical variables
+              </li>
+              <li className="flex items-center gap-3">
+                <ClipboardCheck aria-hidden="true" className="size-5 text-brand-300" />
+                Doctor entry, admin review and approval
+              </li>
+              <li className="flex items-center gap-3">
+                <ShieldCheck aria-hidden="true" className="size-5 text-brand-300" />
+                No names, addresses, phone numbers or national IDs are stored
+              </li>
+            </ul>
+          </div>
+          <p className="text-xs text-white/50">Ahsania Mission Cancer &amp; General Hospital · Big-Matrix Lab · North South University</p>
         </div>
+      </section>
 
-        <div className="flex items-start justify-center px-4 pb-10 lg:items-center lg:px-12 lg:py-14">
-          <form
-            onSubmit={submit}
-            className="w-full max-w-sm space-y-5 rounded-xl border border-white/80 bg-white/95 p-6 shadow-float backdrop-blur-md"
-          >
-            <h2 className="text-2xl font-semibold tracking-tight text-ink-900">Sign in</h2>
-            <label className="block">
-              <span className="text-sm font-medium text-ink-800">ID</span>
-              <input
-                type="text"
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className={inputClass}
-              />
-            </label>
-            <label className="block">
-              <span className="text-sm font-medium text-ink-800">Password</span>
-              <input
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={inputClass}
-              />
-            </label>
-            {error && <Notice tone="error">{error}</Notice>}
-            <button type="submit" disabled={busy} className={`${primaryButton} w-full`}>
-              {busy ? "Signing in…" : "Sign in"}
-            </button>
-          </form>
+      {/* Sign-in */}
+      <section className="flex flex-col items-center justify-center px-4 py-10">
+        <div className="mb-6 flex items-center gap-3 lg:hidden">
+          <img src="/logo-amcgh.png" alt="Ahsania Mission Cancer & General Hospital" className="h-10 w-auto" />
+          <span className="text-lg font-semibold text-ink-900">AMCGH Data Capture</span>
         </div>
-      </div>
+        <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-md border border-ink-200 bg-white p-6 shadow-float">
+          <div>
+            <h2 className="text-xl font-semibold tracking-tight text-ink-900">Sign in</h2>
+            <p className="mt-0.5 text-sm text-ink-600">Use the ID and password issued by your administrator.</p>
+          </div>
+          <label className="block">
+            <span className="text-[0.8125rem] font-medium text-ink-800">ID</span>
+            <input type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={username} onChange={(e) => setUsername(e.target.value)} className={inputClass} />
+          </label>
+          <label className="block">
+            <span className="text-[0.8125rem] font-medium text-ink-800">Password</span>
+            <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+          </label>
+          {error && <Notice tone="error">{error}</Notice>}
+          <button type="submit" disabled={busy} className={`${primaryButton} w-full`}>
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+        <p className="mt-5 max-w-sm text-center text-xs text-ink-500">Authorised clinical staff only. Activity on this system is recorded.</p>
+      </section>
     </main>
   );
 }

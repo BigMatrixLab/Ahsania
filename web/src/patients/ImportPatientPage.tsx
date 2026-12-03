@@ -86,14 +86,14 @@ export default function ImportPatientPage() {
   }
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
+    <div className="max-w-3xl space-y-4">
       <PageHeader back={{ to: "/", label: "Back" }} title="Import patient" subtitle="Pick the patient from the hospital system. What the hospital has fills in; you type the rest. No names or phone numbers." />
 
       {forms.length > 1 && (
         <fieldset className="flex flex-wrap gap-2">
           <legend className="mb-2 text-sm font-medium text-ink-800">Form</legend>
           {forms.map((t) => (
-            <label key={t.key} className={`inline-flex min-h-10 cursor-pointer items-center rounded-full border px-4 text-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600 ${t.key === formKey ? "border-brand-700 bg-brand-700 font-medium text-white" : "border-ink-300 bg-white text-ink-800 hover:bg-ink-50"}`}>
+            <label key={t.key} className={`inline-flex min-h-10 cursor-pointer items-center rounded border px-4 text-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600 ${t.key === formKey ? "border-brand-700 bg-brand-700 font-medium text-white" : "border-ink-300 bg-white text-ink-800 hover:bg-ink-50"}`}>
               <input type="radio" name="form" value={t.key} checked={t.key === formKey} onChange={() => setChosen(t.key)} className="sr-only" />
               {t.title}
             </label>

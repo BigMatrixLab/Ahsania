@@ -1,34 +1,50 @@
-import { Camera, UserPlus } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { Camera, ClipboardList, FileText, Stethoscope, UserPlus } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
 import { usePatient } from "../api/hooks";
-import type { Study } from "../api/types";
+import type { PatientDetail } from "../api/types";
 import { useCurrentUser } from "../auth/RequireAuth";
 import { RecordList } from "../records/RecordList";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
+import { Datum, Panel } from "../ui/Panel";
 import { ListSkeleton } from "../ui/Skeleton";
-import { card, primaryButton, secondaryButton, sectionTitle } from "../ui/styles";
-import { dateLabel } from "../ui/time";
-import { PairBadge } from "./PairBadge";
-import { NEW_PATIENT_FORM, profileLine } from "./summary";
+import { primaryButton, secondaryButton } from "../ui/styles";
+import { PatientRecordTable } from "./PatientRecordTable";
+import { NEW_PATIENT_FORM, profileLine, smoking } from "./summary";
 
-function sourcesOf(study: Study): string {
-  if (study.image && study.report) return "image and report";
-  return study.image ? "image" : "report only";
-}
+type Tab = "record" | "documents";
 
-function StudyRow({ title, study, note }: { title: string; study: Study; note?: string }) {
+/** The sticky identity strip of a chart: who the patient is, at a glance, on every tab. */
+function PatientBanner({ p, actions }: { p: PatientDetail; actions: ReactNode }) {
+  const profile = p.profile;
+  const histology = profile && profile.histology && profile.histology !== "not yet known" ? String(profile.histology) : null;
+  const stage = profile?.stage_group ? `Stage ${String(profile.stage_group)}` : null;
+  const ageSex = profile ? [profile.age_years != null ? `${profile.age_years} y` : null, profile.sex ? String(profile.sex) : null].filter(Boolean).join(" · ") : "";
   return (
-    <li className="relative pb-4 pl-6 last:pb-0 before:absolute before:left-[0.3125rem] before:top-4 before:bottom-0 before:w-px before:bg-ink-200 last:before:hidden">
-      <span aria-hidden="true" className="absolute left-0 top-1.5 size-3 rounded-full border-2 border-brand-600 bg-white" />
-      <p className="text-sm font-medium text-ink-900">
-        {title} · {dateLabel(study.date)}
-      </p>
-      <p className="text-xs text-ink-600">
-        {sourcesOf(study)}
-        {note ? ` · ${note}` : ""}
-      </p>
-    </li>
+    <div className="sticky top-12 z-20 -mx-3 mb-4 border-y border-ink-200 bg-white px-3 py-2.5 shadow-panel md:mx-0 md:rounded-md md:border">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div className="flex items-center gap-3">
+          <span aria-hidden="true" className="grid size-10 place-items-center rounded bg-brand-700 text-white">
+            <Stethoscope className="size-5" />
+          </span>
+          <div>
+            <p className="text-[0.6875rem] font-semibold uppercase tracking-wider text-ink-500">Patient ID</p>
+            <p className="text-lg font-semibold leading-tight tabular-nums text-ink-900">{p.reg_no}</p>
+          </div>
+        </div>
+        <dl className="grid min-w-0 flex-1 grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3 lg:grid-cols-5">
+          <Datum label="Age / sex">{ageSex || "—"}</Datum>
+          <Datum label="Smoking">{(profile && smoking(profile)) ?? "—"}</Datum>
+          <Datum label="Histology">{histology ?? "—"}</Datum>
+          <Datum label="Stage">{stage ?? "—"}</Datum>
+          <Datum label="Records">
+            {p.record_count} ({p.approved_count} approved)
+          </Datum>
+        </dl>
+        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+      </div>
+    </div>
   );
 }
 
@@ -36,55 +52,69 @@ export default function PatientPage() {
   const { regNo = "" } = useParams();
   const me = useCurrentUser();
   const patient = usePatient(regNo);
+  const [params, setParams] = useSearchParams();
   if (patient.isPending) return <ListSkeleton />;
   if (patient.isError) return <Notice tone="error">{patient.error.message}</Notice>;
   const p = patient.data;
+  const tab: Tab = params.get("tab") === "documents" ? "documents" : "record";
   const hasForm = p.records.some((r) => r.template_key === NEW_PATIENT_FORM);
-  const scans = p.baseline !== null || p.xrays.length > 0;
+
+  const tabs: { id: Tab; label: string; icon: typeof FileText; count?: number }[] = [
+    { id: "record", label: "Patient record", icon: ClipboardList },
+    { id: "documents", label: "Documents", icon: FileText, count: p.records.length },
+  ];
+
+  const actions =
+    me.role === "doctor" ? (
+      <>
+        {!hasForm && (
+          <Link to={`/import-patient?patient=${encodeURIComponent(p.reg_no)}`} className={secondaryButton}>
+            <UserPlus aria-hidden="true" className="size-4" />
+            Import from hospital
+          </Link>
+        )}
+        <Link to={`/capture?patient=${encodeURIComponent(p.reg_no)}`} className={primaryButton}>
+          <Camera aria-hidden="true" className="size-4" />
+          New capture
+        </Link>
+      </>
+    ) : undefined;
 
   return (
     <div>
-      <PageHeader
-        back={{ to: "/patients", label: "All patients" }}
-        title={<span className="tabular-nums">{p.reg_no}</span>}
-        subtitle={p.profile ? profileLine(p.profile) : undefined}
-        actions={
-          me.role === "doctor" ? (
-            <>
-              {!hasForm && (
-                <Link to={`/import-patient?patient=${encodeURIComponent(p.reg_no)}`} className={secondaryButton}>
-                  <UserPlus aria-hidden="true" className="size-4" />
-                  First-visit form
-                </Link>
-              )}
-              <Link to={`/capture?patient=${encodeURIComponent(p.reg_no)}`} className={primaryButton}>
-                <Camera aria-hidden="true" className="size-4" />
-                New capture
-              </Link>
-            </>
-          ) : undefined
-        }
-      />
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-8">
-        <section className="space-y-3 lg:col-start-1 lg:row-start-1">
-          <h2 className={sectionTitle}>All records, earliest first</h2>
-          <RecordList records={p.records} empty="No records." />
-        </section>
-        <section className={`${card} lg:col-start-2 lg:row-start-1`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className={sectionTitle}>CT/MRI and X-ray pair</h2>
-            <PairBadge patient={p} />
-          </div>
-          {scans && (
-            <ol className="mt-4">
-              {p.baseline && <StudyRow title="Baseline CT/MRI" study={p.baseline} />}
-              {p.xrays.map((x) => (
-                <StudyRow key={x.date} title="X-ray" study={x} note={x.days_after_baseline === null ? undefined : x.days_after_baseline === 0 ? "same day as the baseline" : `${x.days_after_baseline} days after the baseline`} />
-              ))}
-            </ol>
-          )}
-          <p className="mt-4 border-t border-ink-100 pt-3 text-xs text-ink-600">Counts approved records only, so it matches the dataset download.</p>
-        </section>
+      <PageHeader back={{ to: "/patients", label: "All patients" }} title="Patient chart" subtitle={p.profile ? profileLine(p.profile) : "Patient registry"} />
+      <PatientBanner p={p} actions={actions} />
+
+      <div role="tablist" aria-label="Chart sections" className="mb-4 flex gap-0.5 overflow-x-auto border-b border-ink-200">
+        {tabs.map(({ id, label, icon: Icon, count }) => {
+          const selected = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`tab-${id}`}
+              aria-selected={selected}
+              aria-controls={`panel-${id}`}
+              onClick={() => setParams(id === "record" ? {} : { tab: id })}
+              className={`-mb-px inline-flex min-h-10 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-semibold transition-colors ${selected ? "border-brand-600 text-brand-800" : "border-transparent text-ink-600 hover:bg-ink-100 hover:text-ink-900"}`}
+            >
+              <Icon aria-hidden="true" className="size-4" />
+              {label}
+              {count !== undefined && <span className="rounded bg-ink-200/70 px-1.5 py-px text-[0.6875rem] tabular-nums text-ink-700">{count}</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === "record" ? (
+          <PatientRecordTable patient={p} />
+        ) : (
+          <Panel title="Photos, reports and forms, earliest first" icon={FileText} count={p.records.length} flush>
+            <RecordList records={p.records} empty="No records." />
+          </Panel>
+        )}
       </div>
     </div>
   );

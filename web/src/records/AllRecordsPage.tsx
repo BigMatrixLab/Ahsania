@@ -18,21 +18,23 @@ export default function AllRecordsPage() {
   return (
     <section>
       <PageHeader title={mine ? "My records" : "All records"} subtitle={records.data ? `${records.data.length} ${records.data.length === 1 ? "record" : "records"}${status ? ` · ${STATUS_LABEL[status as Status]?.toLowerCase() ?? status}` : ""}` : undefined} />
-      <div role="group" aria-label="Show records that are" className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
-        {options.map((o) => {
-          const selected = o.value === status;
-          return (
-            <button
-              key={o.value || "all"}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => pick(o.value)}
-              className={`inline-flex min-h-10 shrink-0 items-center rounded-full border px-4 text-sm font-medium transition-colors ${selected ? "border-brand-700 bg-brand-700 text-white" : "border-ink-300 bg-white text-ink-800 hover:bg-ink-50"}`}
-            >
-              {o.label}
-            </button>
-          );
-        })}
+      <div role="group" aria-label="Show records that are" className="-mx-3 mb-3 flex gap-px overflow-x-auto px-3 md:mx-0 md:px-0">
+        <div className="inline-flex overflow-hidden rounded border border-ink-300 bg-white">
+          {options.map((o) => {
+            const selected = o.value === status;
+            return (
+              <button
+                key={o.value || "all"}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => pick(o.value)}
+                className={`inline-flex min-h-10 shrink-0 items-center border-r border-ink-200 px-3.5 text-sm font-medium transition-colors last:border-r-0 md:min-h-8 ${selected ? "bg-brand-700 text-white" : "text-ink-800 hover:bg-ink-50"}`}
+              >
+                {o.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
       {records.isPending ? (
         <ListSkeleton />

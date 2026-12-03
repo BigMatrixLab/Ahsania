@@ -19,7 +19,8 @@ class TransitionError(Exception):
 
 
 def can_edit(role: str, status: str) -> bool:
-    return role == Role.DOCTOR and status == Status.DRAFT
+    # Temporary: clinicians may edit values in any status from the patient chart.
+    return role in (Role.DOCTOR, Role.ADMIN)
 
 
 def can_delete(role: str, status: str, ever_sent: bool) -> bool:

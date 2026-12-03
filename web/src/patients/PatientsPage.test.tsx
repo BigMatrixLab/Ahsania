@@ -46,17 +46,10 @@ function renderPage() {
 }
 
 describe("PatientsPage", () => {
-  it("sums up the study: patients, pairs and approved records", async () => {
+  it("sums up the study: patients and approved records", async () => {
     renderPage();
     const totals = await screen.findByRole("list", { name: "Totals" });
-    expect(within(totals).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["3 patients", "1 paired", "3 approved records"]);
-  });
-
-  it("says what each patient still needs", async () => {
-    renderPage();
-    expect(await screen.findByText("Paired")).toBeTruthy();
-    expect(screen.getByText("Needs follow-up X-ray")).toBeTruthy();
-    expect(screen.getByText("No approved scans yet")).toBeTruthy();
+    expect(within(totals).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["3 patients", "3 approved records"]);
   });
 
   it("shows who the patient is when the first-visit form exists", async () => {

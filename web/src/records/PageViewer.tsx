@@ -25,7 +25,7 @@ export function PageViewer({ files, marks = [] }: { files: FileOut[]; marks?: So
   const shown = natural ? marks.filter((m) => m.page === current + 1) : [];
   const pct = (value: number, total: number) => `${(value / total) * 100}%`;
   return (
-    <details open className={`${card} group space-y-3 self-start lg:sticky lg:top-20`}>
+    <details open className={`${card} group space-y-3 self-start lg:sticky lg:top-16`}>
       <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 text-sm text-ink-700 [&::-webkit-details-marker]:hidden">
         <span className="flex-1">
           <span className="font-semibold text-ink-900">

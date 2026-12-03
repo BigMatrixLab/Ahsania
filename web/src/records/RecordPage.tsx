@@ -8,9 +8,10 @@ import type { EventOut, RecordDetail, SourceBox } from "../api/types";
 import { useCurrentUser } from "../auth/RequireAuth";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
+import { Panel } from "../ui/Panel";
 import { ListSkeleton } from "../ui/Skeleton";
 import { StatusBadge } from "../ui/StatusBadge";
-import { card, inputClass, primaryButton, quietButton, secondaryButton, sectionTitle } from "../ui/styles";
+import { inputClass, primaryButton, quietButton, secondaryButton } from "../ui/styles";
 import { dateLabel, dateTimeLabel } from "../ui/time";
 import { DeleteButton } from "./DeleteButton";
 import { labelOfPath, sameValues } from "./fieldPaths";
@@ -188,7 +189,7 @@ function RecordView({ record: r }: { record: RecordDetail }) {
   );
 
   const actionBar = (
-    <div ref={bar} className="sticky bottom-0 z-10 -mx-4 space-y-3 border-t border-ink-200 bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-bar backdrop-blur empty:hidden md:mx-0 md:rounded-xl md:border md:p-4 md:shadow-float">
+    <div ref={bar} className="sticky bottom-0 z-10 -mx-3 space-y-3 border-t border-ink-300 bg-white/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-bar backdrop-blur empty:hidden md:mx-0 md:rounded-md md:border md:px-4 md:py-3">
       {editable && <SaveStatus state={saveState} dirty={!sameValues(values, r.values)} />}
       {message && (
         <p role="status" className="text-sm font-medium text-ink-900">
@@ -196,7 +197,7 @@ function RecordView({ record: r }: { record: RecordDetail }) {
         </p>
       )}
       {stillNeeded.length > 0 && (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           <span className="font-semibold">Still needed: </span>
           {stillNeeded.map((e, i) => (
             <span key={e.path}>
@@ -261,7 +262,7 @@ function RecordView({ record: r }: { record: RecordDetail }) {
   );
 
   return (
-    <div className={`space-y-4 ${isForm ? "mx-auto max-w-3xl" : ""}`}>
+    <div className={`space-y-4 ${isForm ? "mx-auto max-w-6xl" : ""}`}>
       <PageHeader
         back={{ to: `/patients/${encodeURIComponent(r.reg_no)}`, label: `Patient ${r.reg_no}` }}
         title={r.template_title}
@@ -334,7 +335,7 @@ function RecordView({ record: r }: { record: RecordDetail }) {
           {actionBar}
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-4">
           <PageViewer files={r.files} marks={sources} />
           <div className="space-y-4">
             {form}
@@ -349,7 +350,7 @@ function RecordView({ record: r }: { record: RecordDetail }) {
 
 /** Floats just above the action bar, so the bar never changes height as the doctor types. */
 function SaveStatus({ state, dirty }: { state: SaveState; dirty: boolean }) {
-  const base = "absolute bottom-full right-3 mb-2 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs shadow-float ring-1 ring-ink-200";
+  const base = "absolute bottom-full right-3 mb-2 inline-flex items-center gap-1.5 rounded border border-ink-200 bg-white px-2.5 py-1 text-xs shadow-float";
   if (state === "error") {
     return (
       <span className={`${base} font-medium text-amber-800`}>
@@ -370,16 +371,15 @@ function SaveStatus({ state, dirty }: { state: SaveState; dirty: boolean }) {
 
 function History({ events, isForm }: { events: EventOut[]; isForm: boolean }) {
   return (
-    <section className={card}>
-      <h2 className={`mb-3 ${sectionTitle}`}>History</h2>
-      <ol className="space-y-2 text-sm text-ink-700">
+    <Panel title="History">
+      <ol className="space-y-1.5 text-sm text-ink-700">
         {historyLines(events, isForm ? "started this form" : undefined).map((line) => (
-          <li key={line.id} className="relative pl-5 before:absolute before:left-0 before:top-[0.5625rem] before:size-1.5 before:rounded-full before:bg-ink-400">
+          <li key={line.id} className="relative pl-4 before:absolute before:left-0 before:top-[0.5625rem] before:size-1.5 before:rounded-full before:bg-brand-400">
             <span className="tabular-nums text-ink-600">{dateTimeLabel(line.at)}</span> · {line.actor} {line.text}
             {line.comment ? `: ${line.comment}` : ""}
           </li>
         ))}
       </ol>
-    </section>
+    </Panel>
   );
 }
