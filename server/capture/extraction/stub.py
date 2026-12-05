@@ -17,6 +17,17 @@ STUB_VALUES: dict[str, dict[str, Any]] = {
         "lesions": [{"lobe": "RUL", "long_axis_cm": 2.3, "short_axis_cm": 1.8, "description": "spiculated mass"}],
         "impression": "Suspicious for primary lung malignancy.",
     },
+    # A made-up prescription, for the dev server and tests.
+    "prescription": {
+        "prescription_date": "2026-09-01",
+        "age_years": 56,
+        "sex": "male",
+        "symptom_cough": True,
+        "symptom_weeks": 6,
+        "diagnosis_text": "Ca lung, for work-up",
+        "medicines": [{"name": "Tab. Omeprazole", "strength": "20 mg", "dose": "1+0+1", "duration": "14 days"}],
+        "advice": "Review with CT report",
+    },
 }
 # The stub is unsure of this value, so the dev app and the e2e test show one amber field.
 UNSURE_PATHS = {"lesions[0].short_axis_cm"}

@@ -10,6 +10,21 @@ SYSTEM_PROMPT = (
 )
 
 
+# Extra reading guidance for forms whose documents are written by hand or in doctors' shorthand.
+EXTRA_INSTRUCTIONS = {
+    "prescription": (
+        "This is a doctor's prescription or clinic note, often handwritten, in English or mixed English and Bangla numerals. "
+        "Doctors' shorthand: c/o = complains of; h/o = history of; k/c/o = known case of; O/E = on examination; "
+        "Rx = medicines; Adv = advice; Ix = tests advised; F/U = follow up; HTN = hypertension; DM = diabetes; "
+        "TB = tuberculosis; COPD; BP in mmHg as systolic/diastolic; 1+0+1 means morning, none at noon, night. "
+        "For a yes/no question write true only when the note says the problem is present, false only when it says it is "
+        "absent (for example 'no fever'), and null when the note does not mention it. "
+        "List every medicine as its own item, with its name, strength, dose and duration exactly as written. "
+        "The form has no place for the patient's name, address, phone number, national ID or date of birth: never copy them."
+    ),
+}
+
+
 def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
     return {"anyOf": [schema, {"type": "null"}]}
 
@@ -80,6 +95,7 @@ def prompt_for(tpl: TemplateDef) -> str:
         intro = f"The images are the pages of one document: {tpl.title}."
     lines = [
         intro,
+        *([EXTRA_INSTRUCTIONS[tpl.key]] if tpl.key in EXTRA_INSTRUCTIONS else []),
         "Dates in these documents are written day first (DD/MM/YYYY). Write every date as YYYY-MM-DD.",
         "Fill these fields:",
     ]

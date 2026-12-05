@@ -48,3 +48,31 @@ systemctl start capture-backup          # back up now
 ## Moving to the real hospital system
 
 Edit `/etc/capture/capture.env`: `CAPTURE_HOSPITAL=http`, `CAPTURE_HOSPITAL_URL=...`, `CAPTURE_HOSPITAL_TOKEN=...`. Then run `systemctl restart capture-api`. The contract is in `docs/hospital-api.md`.
+
+
+## Web build address
+
+`npm run build` reads `web/.env.production`. It is empty on purpose: the web app calls `/api` on the address it is served
+from, and nginx forwards that to the API. Only fill `VITE_API_BASE_URL` when the API is on a different host, and then set
+`CAPTURE_COOKIE_SAMESITE=none` and `CAPTURE_CORS_ORIGINS` as well.
+
+## Scans from the PACS
+
+`CAPTURE_PACS=stub` is the default (made-up scans). For the real archive set `CAPTURE_PACS=http`, `CAPTURE_PACS_URL`
+and `CAPTURE_PACS_TOKEN` in `/etc/capture/capture.env` and restart `capture-api`. The contract is in `docs/pacs-api.md`.
+
+## Reading prescriptions by API (the worker)
+
+Off by default. To switch it on, after the hospital has agreed that photographed pages may go to the provider
+(see `server/README.md`), edit `/etc/capture/capture.env`:
+
+```
+CAPTURE_EXTRACTION_ENABLED=true
+CAPTURE_READER=vlm
+CAPTURE_VLM_PROVIDER=anthropic
+CAPTURE_VLM_API_KEY=...
+CAPTURE_VLM_MODEL=...
+```
+
+then `systemctl enable --now capture-worker` and `systemctl restart capture-api`. The server needs no OCR for this. The
+unit is written by `server-setup.sh`; on a server set up earlier, rerun it or copy the unit by hand.

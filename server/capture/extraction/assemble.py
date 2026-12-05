@@ -69,11 +69,16 @@ def build_extraction(
     threshold: float,
     model: str,
     known_sources: dict[str, list[dict[str, Any]]] | None = None,
+    notes: dict[str, dict[str, Any]] | None = None,
+    crosscheck: bool = True,
 ) -> dict[str, Any]:
     """{"model": ..., "fields": {path: {"value", "confidence", "colour", "sources"}}} for every leaf field (spec §5.2 step 6).
 
     known_sources holds where a value was read, when the reader knows; the rest are looked for in the OCR lines.
+    notes (from emr_fill) say which values came from the hospital system, or differ from it, by top-level key.
+    crosscheck=False skips the "found in the OCR text" test, for readers that run without OCR.
     """
+    notes = notes or {}
     error_paths = {e["path"] for e in errors}
     fields: dict[str, Any] = {}
     for path, f, value in _leaves(tpl.fields, values, ""):
@@ -83,14 +88,21 @@ def build_extraction(
             colour = RED
         elif _is_empty(value):
             colour = GREY
-        elif confidence is None or confidence < threshold or (checkable(f) and not sources):
+        elif confidence is None or confidence < threshold or (crosscheck and checkable(f) and not sources):
             colour = AMBER
         else:
             colour = GREEN
+        note = notes.get(path, {})
+        if colour != RED and not _is_empty(value):
+            if note.get("origin") == "hospital":
+                colour = GREEN  # the hospital's own value: nothing for the doctor to puzzle over
+            elif "hospital_value" in note:
+                colour = AMBER  # the photo and the hospital disagree
         fields[path] = {
             "value": value,
             "confidence": round(confidence, 4) if confidence is not None else None,
             "colour": colour,
             "sources": sources,
+            **note,
         }
     return {"model": model, "fields": fields}

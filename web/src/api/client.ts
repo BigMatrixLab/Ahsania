@@ -1,8 +1,9 @@
 /**
  * HTTP client for the capture API.
  *
- * Production: `VITE_API_BASE_URL` (Cloudflare tunnel), e.g. https://ahsania.big-matrix.com.
- * Local/dev (unset): same-origin `/api/*` via the Vite proxy to 127.0.0.1:8099.
+ * Default (`VITE_API_BASE_URL` unset or empty): same-origin `/api/*`. nginx forwards it in production and the
+ * Vite proxy forwards it to 127.0.0.1:8099 in development.
+ * Only set `VITE_API_BASE_URL` when the API lives on another host (needs SameSite=none cookies and CORS).
  */
 
 /** Backend origin with no trailing slash; empty means same-origin / Vite proxy. */

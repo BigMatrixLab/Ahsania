@@ -188,3 +188,12 @@ class ConflictIn(BaseModel):
     row_version: int
     key: str
     keep: Literal["ours", "hospital"]
+
+
+class PacsPullOut(BaseModel):
+    studies_at_pacs: int  # how many studies the archive lists for this patient
+    added: int  # new records made from them
+    already_here: int  # studies brought in on an earlier visit
+    unsupported: int  # studies of a kind the app has no form for (PET, ultrasound ...)
+    failed: int  # studies whose images could not be fetched or were not usable; the next visit tries again
+    record_ids: list[uuid.UUID]

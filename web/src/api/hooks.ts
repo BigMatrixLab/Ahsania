@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "./client";
-import type { Account, HospitalPatient, Me, PatientDetail, PatientSummary, RecordDetail, RecordSummary, TemplateOut } from "./types";
+import type { Account, HospitalPatient, Me, PacsPull, PatientDetail, PatientSummary, RecordDetail, RecordSummary, TemplateOut } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -72,5 +72,19 @@ export function useHospitalPatients(form: string) {
     queryKey: ["hospital-patients", form],
     queryFn: () => api<HospitalPatient[]>(`/hospital/patients?form=${encodeURIComponent(form)}`),
     retry: false,
+  });
+}
+
+/** Bring the patient's new scans from the PACS in. Safe to repeat; the chart refreshes when something new arrived. */
+export function usePacsPull(regNo: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<PacsPull>(`/patients/${encodeURIComponent(regNo)}/pacs-pull`, { method: "POST" }),
+    onSuccess: (result) => {
+      if (result.added > 0) {
+        void queryClient.invalidateQueries({ queryKey: ["patients", regNo] });
+        void queryClient.invalidateQueries({ queryKey: ["records"] });
+      }
+    },
   });
 }

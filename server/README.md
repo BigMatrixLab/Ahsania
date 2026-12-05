@@ -47,3 +47,35 @@ uv run --extra ocr python -m capture.worker                          # a separat
 A plain `uv sync` removes the OCR extra again; `uv run` leaves it installed.
 
 To use a model instead of rules later: `--worker vlm` (or `CAPTURE_READER=vlm` for `capture.worker`), with the model at `CAPTURE_VLM_URL` and its name in `CAPTURE_VLM_MODEL`. Fields below `CAPTURE_CONFIDENCE_THRESHOLD` (default 0.85) are shown amber. Keep `CAPTURE_OCR_ENABLE_MKLDNN=false` on Windows.
+
+### Reading prescriptions with a hosted vision model (no GPU, no local OCR)
+
+A photographed prescription (the **Prescription** form) can be read entirely by an API:
+
+```
+CAPTURE_EXTRACTION_ENABLED=true
+CAPTURE_READER=vlm
+CAPTURE_VLM_PROVIDER=anthropic          # or "openai" for any OpenAI-compatible server
+CAPTURE_VLM_API_KEY=...
+CAPTURE_VLM_MODEL=claude-sonnet-5-5     # the model name at the provider
+CAPTURE_VLM_URL=https://api.anthropic.com
+```
+
+Run `python -m capture.worker` beside the API. With `anthropic`, the server needs no PaddleOCR and the worker is
+light. The model also finds the RC number on the photo (`CAPTURE_VLM_READS_PATIENT_ID`, default true). Hosted APIs give
+no token probabilities, so the model lists the fields it was unsure of; those show amber, the rest green. Doctors still
+check every record before it goes to the admin.
+
+**The photographed page leaves the server for the provider, and prescriptions carry the patient's name.** Switch this on
+only after the hospital and the ethics committee have agreed in writing, and check the provider's data terms.
+
+After the model has read the prescription, blanks are filled from the hospital system's first-visit record of the same
+RC number (`CAPTURE_EMR_FILL`, default true; needs `CAPTURE_HOSPITAL`). The photo's own answers are never replaced: a
+disagreement keeps the photo's value and shows the hospital's beside it.
+
+### Scans from the PACS
+
+Opening a patient asks the scan archive for that patient's CT, MRI and chest X-ray studies and keeps them as draft
+records (`POST /api/patients/{rc}/pacs-pull`, repeat-safe). `CAPTURE_PACS=stub` (default) serves made-up scans. See
+`docs/pacs-api.md` for the gateway contract; `python -m capture.pacs.dummy_app` runs a dummy gateway to try the
+`CAPTURE_PACS=http` path.

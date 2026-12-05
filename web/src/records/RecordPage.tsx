@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ApiError, api, json } from "../api/client";
 import { useRecord } from "../api/hooks";
-import type { EventOut, RecordDetail, SourceBox } from "../api/types";
+import type { EmrFill, EventOut, RecordDetail, SourceBox } from "../api/types";
 import { useCurrentUser } from "../auth/RequireAuth";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
@@ -33,6 +33,19 @@ const DONE: Record<UiAction, string> = {
   reopen: "Reopened",
   fill_by_hand: "Stopped reading — fill the form in by hand",
 };
+
+/** What happened when the photo's blanks were filled from the hospital system. */
+function EmrNotice({ emr }: { emr: EmrFill }) {
+  if (emr.status === "unavailable") return <Notice tone="warn">The hospital system could not be reached, so blanks were not filled from it. Type what is missing.</Notice>;
+  if (emr.status === "not_at_hospital") return <Notice tone="warn">This patient ID is not in the hospital system, so no blanks were filled from it.</Notice>;
+  if (emr.status === "nothing_to_fill") return <Notice tone="info">The hospital system had nothing to add to this prescription.</Notice>;
+  return (
+    <Notice tone={emr.differs > 0 ? "warn" : "ok"}>
+      {emr.filled} blank {emr.filled === 1 ? "answer was" : "answers were"} filled from the hospital system and marked “From hospital record”.
+      {emr.differs > 0 && ` ${emr.differs} ${emr.differs === 1 ? "answer differs" : "answers differ"} from the hospital's: the prescription's value is kept and marked, so you can decide.`}
+    </Notice>
+  );
+}
 
 export default function RecordPage() {
   const { id = "" } = useParams();
@@ -307,6 +320,7 @@ function RecordView({ record: r }: { record: RecordDetail }) {
           Filled in from the photo. Check the amber fields, and tap any field to see where it was read.
         </p>
       )}
+      {r.status === "draft" && r.extraction?.emr && <EmrNotice emr={r.extraction.emr} />}
       {isForm && editable && <p className="text-sm text-ink-700">Answers save by themselves, so you can stop and come back. Only the starred questions are needed before sending.</p>}
       {isHospital && r.hospital_snapshot && editable && (
         <p className="text-sm text-ink-700">Fields marked “From hospital” came from the hospital system. Fill in the rest; after an admin approves, the hospital gets them too.</p>

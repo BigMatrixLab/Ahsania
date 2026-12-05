@@ -7,7 +7,7 @@ import { card, inputClass, quietButton, secondaryButton } from "../ui/styles";
 import { dateLabel } from "../ui/time";
 import { AI_LABEL, aiMarker } from "./aiMarkers";
 import { getIn, humanize, isEmptyValue, pathToString, setIn, type PathPart } from "./fieldPaths";
-import { hospitalNote } from "./hospital";
+import { hospitalNote, shown } from "./hospital";
 
 interface Props {
   fields: FieldDef[];
@@ -154,7 +154,19 @@ const SHELL: Partial<Record<AiColour, string>> = {
   red: "-mx-2 rounded-lg bg-red-50 p-2 ring-1 ring-red-300",
 };
 
-function AiTag({ colour }: { colour: AiColour }) {
+function AiTag({ ai }: { ai: AiField }) {
+  const { colour } = ai;
+  if (ai.origin === "hospital") {
+    return <span className="inline-block rounded border border-cyan-200 bg-cyan-50 px-1.5 py-px text-[0.6875rem] font-semibold text-cyan-900">From hospital record</span>;
+  }
+  if (colour === "amber" && ai.hospital_value !== undefined && ai.hospital_value !== null) {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
+        <AlertTriangle aria-hidden="true" className="size-3.5" />
+        Photo and hospital differ: the hospital has {shown(ai.hospital_value)}
+      </span>
+    );
+  }
   if (colour === "green") {
     return (
       <span title={AI_LABEL.green} className="text-brand-700">
@@ -275,7 +287,7 @@ function FieldView({ field, parts, ctx }: { field: FieldDef; parts: PathPart[]; 
               {labelOf(field)}
               {stars}
             </span>
-            {ai && <AiTag colour={ai.colour} />}
+            {ai && <AiTag ai={ai} />}
           </span>
           <Choice
             name={id}
@@ -303,7 +315,7 @@ function FieldView({ field, parts, ctx }: { field: FieldDef; parts: PathPart[]; 
             {labelOf(field)}
             {stars}
           </span>
-          {ai && <AiTag colour={ai.colour} />}
+          {ai && <AiTag ai={ai} />}
         </div>
         <div className="mt-1.5">
           <Choice name={id} labelledBy={labelId} options={field.options.map((o) => ({ value: o.value, label: o.value }))} value={value} invalid={!!error} onPick={set} />
@@ -321,7 +333,7 @@ function FieldView({ field, parts, ctx }: { field: FieldDef; parts: PathPart[]; 
           {labelOf(field)}
           {stars}
         </label>
-        {ai && <AiTag colour={ai.colour} />}
+        {ai && <AiTag ai={ai} />}
       </div>
       {field.type === "text" && (
         <textarea id={id} rows={2} value={typeof value === "string" ? value : ""} onChange={(e) => set(e.target.value === "" ? null : e.target.value)} className={inputCls} />
@@ -506,7 +518,7 @@ function ReadOnlyField({ field, parts, ctx }: { field: FieldDef; parts: PathPart
       <dt className="text-[0.6875rem] font-semibold uppercase tracking-wide text-ink-500">{labelOf(field)}</dt>
       <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-900">
         <span className="whitespace-pre-wrap">{isEmptyValue(value) ? "—" : formatted(field, value)}</span>
-        {ai && <AiTag colour={ai.colour} />}
+        {ai && <AiTag ai={ai} />}
         {(ai?.sources.length ?? 0) > 0 && (
           <button type="button" onClick={() => ctx.touch(path, ai)} className="text-xs font-medium text-brand-800 underline underline-offset-2">
             See on the page

@@ -42,3 +42,8 @@ def require_roles(*roles: str):
 def get_hospital(request: Request):
     """The hospital system this server talks to (capture.hospital.client.Hospital)."""
     return request.app.state.hospital
+
+
+def get_pacs(request: Request):
+    """The scan archive this server talks to (capture.pacs.client.Pacs)."""
+    return request.app.state.pacs

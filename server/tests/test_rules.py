@@ -8,11 +8,12 @@ from capture.workflow.rules import Action, TransitionError, can_edit, next_statu
     ("role", "status", "expected"),
     [
         (Role.DOCTOR, Status.DRAFT, True),
-        (Role.DOCTOR, Status.PROCESSING, True),
-        (Role.DOCTOR, Status.PENDING_ADMIN, True),
-        (Role.DOCTOR, Status.APPROVED, True),
-        (Role.ADMIN, Status.DRAFT, True),
-        (Role.ADMIN, Status.PENDING_ADMIN, True),
+        (Role.DOCTOR, Status.PROCESSING, False),
+        (Role.DOCTOR, Status.PENDING_ADMIN, False),
+        (Role.DOCTOR, Status.APPROVED, False),
+        (Role.ADMIN, Status.DRAFT, False),
+        (Role.ADMIN, Status.PENDING_ADMIN, False),
+        (Role.ADMIN, Status.APPROVED, False),
     ],
 )
 def test_can_edit(role, status, expected):

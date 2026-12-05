@@ -12,13 +12,15 @@ from capture.clock import today, utcnow
 from capture.config import Settings
 from capture.db.models import ExtractionStatus, JobStatus, Record, Status
 from capture.extraction.assemble import build_extraction, conform
+from capture.extraction.emr_fill import EMR_FORM_FOR, merge_emr
 from capture.extraction.ocr import OcrEngine, OcrLine
 from capture.extraction.rules import RULES_MODEL, read_by_rules
 from capture.extraction.spans import field_confidences
-from capture.extraction.vlm import VlmClient, VlmError, VlmUnavailable
+from capture.extraction.vlm import VisionModel, VlmError, VlmUnavailable
 from capture.formschema.model import TemplateDef
 from capture.formschema.store import template_def
 from capture.formschema.validate import document_date_of, validate_values
+from capture.hospital.client import Hospital, HospitalUnavailable, NotAtHospital
 from capture.jobqueue import ClaimedJob, lock_claimed, retry_later
 from capture.storage import resolve_in_storage
 
@@ -27,18 +29,23 @@ log = logging.getLogger("capture.worker")
 
 @dataclass
 class Engines:
-    ocr: OcrEngine
-    vlm: VlmClient | None = None  # None: the forms are filled by plain rules, with no model
+    ocr: OcrEngine | None  # None: no local OCR (a hosted vision model reads the pages); only valid with a vlm
+    vlm: VisionModel | None = None  # None: the forms are filled by plain rules, with no model
+    hospital: Hospital | None = None  # when set, blanks left by the photo are filled from the hospital's record of the patient
+
+    def __post_init__(self) -> None:
+        if self.ocr is None and self.vlm is None:
+            raise ValueError("Without OCR, a vision model must read the pages")
 
 
-def _load(sessions: sessionmaker, settings: Settings, claimed: ClaimedJob) -> tuple[TemplateDef, list[bytes]] | None:
-    """The template and page images, or None when the record no longer waits for the AI."""
+def _load(sessions: sessionmaker, settings: Settings, claimed: ClaimedJob) -> tuple[TemplateDef, list[bytes], str] | None:
+    """The template, page images and patient ID, or None when the record no longer waits for the AI."""
     with sessions() as db:
         record = db.get(Record, claimed.record_id)
         if record is None or record.status != Status.PROCESSING:
             return None
         pages = [resolve_in_storage(settings.storage_dir, f.path).read_bytes() for f in record.files if f.kind == "page"]
-        return template_def(record.template), pages
+        return template_def(record.template), pages, record.reg_no
 
 
 def _drop(sessions: sessionmaker, claimed: ClaimedJob) -> str:
@@ -70,6 +77,27 @@ def _no_constants(name: str) -> None:
     raise ValueError(f"{name} is not JSON")
 
 
+def _fill_from_emr(
+    hospital: Hospital, tpl: TemplateDef, reg_no: str, values: dict, now: datetime
+) -> tuple[dict, dict, dict]:
+    """Fill the photo's blanks from the hospital record. Never raises: the doctor can type what is missing."""
+    report = {"status": "filled", "form": EMR_FORM_FOR[tpl.key], "filled": 0, "differs": 0, "at": now.isoformat()}
+    try:
+        emr_values = hospital.get_values(reg_no, EMR_FORM_FOR[tpl.key])
+    except HospitalUnavailable:
+        return values, {}, {**report, "status": "unavailable"}
+    except NotAtHospital:
+        return values, {}, {**report, "status": "not_at_hospital"}
+    except Exception:  # whatever the hospital system does, the photo's own result is kept
+        return values, {}, {**report, "status": "unavailable"}
+    merged, notes = merge_emr(tpl.fields, values, emr_values)
+    report["filled"] = sum(1 for n in notes.values() if n.get("origin") == "hospital")
+    report["differs"] = sum(1 for n in notes.values() if "hospital_value" in n)
+    if not notes:
+        report["status"] = "nothing_to_fill"
+    return merged, notes, report
+
+
 def _result(tpl: TemplateDef, values: dict, extraction: dict) -> Callable[[Record], str]:
     def apply(record: Record) -> str:
         record.field_values = values
@@ -94,10 +122,11 @@ def process_job(
         loaded = _load(sessions, settings, claimed)
         if loaded is None:
             return _drop(sessions, claimed)
-        tpl, pages = loaded
+        tpl, pages, reg_no = loaded
         lines: list[OcrLine] = []
-        for page_no, image in enumerate(pages, start=1):
-            lines.extend(engines.ocr.read(page_no, image))
+        if engines.ocr is not None:
+            for page_no, image in enumerate(pages, start=1):
+                lines.extend(engines.ocr.read(page_no, image))
         known_sources: dict | None = None
         if engines.vlm is None:
             found = read_by_rules(tpl, lines)
@@ -108,10 +137,19 @@ def process_job(
                 raw = json.loads(answer.text, parse_constant=_no_constants)
             except ValueError:
                 raise VlmError("the model's answer was not JSON") from None
-            confidences, model = field_confidences(answer.text, answer.tokens), answer.model
+            confidences = answer.confidences if answer.confidences is not None else field_confidences(answer.text, answer.tokens)
+            model = answer.model
         values = conform(tpl, raw)
+        notes: dict = {}
+        emr_report: dict | None = None
+        if engines.hospital is not None and settings.emr_fill and tpl.key in EMR_FORM_FOR:
+            values, notes, emr_report = _fill_from_emr(engines.hospital, tpl, reg_no, values, now())
         errors = validate_values(tpl, values, today())
-        extraction = build_extraction(tpl, values, confidences, lines, errors, settings.confidence_threshold, model, known_sources)
+        extraction = build_extraction(
+            tpl, values, confidences, lines, errors, settings.confidence_threshold, model, known_sources, notes, crosscheck=engines.ocr is not None
+        )
+        if emr_report is not None:
+            extraction["emr"] = emr_report
         return _finish(sessions, claimed, _result(tpl, values, extraction))
     except VlmUnavailable as e:
         with sessions.begin() as db:

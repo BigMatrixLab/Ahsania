@@ -27,7 +27,15 @@ class Settings(BaseSettings):
     vlm_timeout_s: float = 120
     vlm_max_image_side: int = 1600  # pages are shrunk to this long side before they go to the model
     confidence_threshold: float = 0.85  # spec §5.2: below this a field is amber
-    reader: str = "rules"  # how forms are filled: "rules" (OCR and plain rules, CPU only) or "vlm" (the model at vlm_url)
+    reader: str = "rules"  # how forms are filled: "rules" (OCR and plain rules, CPU only) or "vlm" (a vision model, see vlm_provider)
+    # Which vision model "vlm" talks to. "openai": any OpenAI-compatible server (self-hosted vLLM, or a hosted API) at vlm_url.
+    # "anthropic": Claude's Messages API at vlm_url (default https://api.anthropic.com), named by vlm_model.
+    # A hosted provider receives the photographed page, so enable it only with the hospital's written agreement.
+    vlm_provider: str = "openai"
+    vlm_api_key: str = ""  # sent as a bearer token ("openai") or as x-api-key ("anthropic")
+    vlm_logprobs: bool = True  # False for hosted APIs that give no token probabilities: the model flags unclear fields itself
+    vlm_reads_patient_id: bool = True  # with reader=vlm, the model also finds the RC number on a photo (no local OCR needed)
+    emr_fill: bool = True  # after a photo is read, blank fields are filled from the hospital system's record of the same RC number
     worker_poll_s: float = 1.0  # how long an idle worker waits before looking for jobs again
     ocr_det_limit_side_len: int = 1280  # measured: 10 s a page down to 6 s, same text; more threads gave nothing
     ocr_det_model: str = "PP-OCRv5_mobile_det"  # PaddleOCR text detection (CPU-friendly)
@@ -38,3 +46,9 @@ class Settings(BaseSettings):
     hospital_token: str = ""  # bearer token the hospital gave us, for "http"
     hospital_timeout_s: float = 10
     hospital_stub_file: Path | None = None  # None: <storage_dir>/hospital-stub.json
+    pacs: str = "stub"  # where scans come from: "stub" (made-up studies) or "http" (the real PACS gateway, docs/pacs-api.md)
+    pacs_url: str = ""  # the PACS gateway's base address, for "http"
+    pacs_token: str = ""  # bearer token for the gateway, for "http"
+    pacs_timeout_s: float = 30
+    pacs_max_studies: int = 20  # at most this many new studies are brought in per patient and visit
+    pacs_max_images: int = 4  # key images kept per study (the PACS lists them best first)

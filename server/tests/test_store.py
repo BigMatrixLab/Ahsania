@@ -63,6 +63,7 @@ def test_repository_templates_are_valid(db):
         found = {(t.key, t.phase, t.kind) for t in active_templates(s)}
     assert found == {
         ("radiology_report", 1, "document"),
+        ("prescription", 1, "document"),
         ("xray_film_photo", 1, "film_photo"),
         ("ct_mri_film_photo", 1, "film_photo"),
         ("dicom_series", 1, "dicom"),

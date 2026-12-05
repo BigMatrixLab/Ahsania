@@ -22,6 +22,7 @@ from capture.db.models import User
 from capture.demo import seed_demo
 from capture.extraction.ocr import OcrEngine
 from capture.formschema.store import load_templates
+from capture.worker.engines import needs_ocr
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = Path(os.environ.get("CAPTURE_DEV_DATA") or SERVER_DIR / ".devdata")  # e2e and try-outs keep their own folder
@@ -65,15 +66,15 @@ def prepare(reset: bool) -> Settings:
 def start_worker(settings: Settings, mode: str, ocr: OcrEngine) -> threading.Event:
     """Run the extraction worker in a background thread with real PaddleOCR, and either plain rules ("rules")
     or the model server at CAPTURE_VLM_URL ("vlm"). Returns the event that stops it."""
-    if importlib.util.find_spec("paddleocr") is None:
+    from capture.worker.engines import build_engines, needs_ocr
+
+    if needs_ocr(settings) and importlib.util.find_spec("paddleocr") is None:
         raise SystemExit(
             "The worker needs the OCR extra: run the dev server with `uv run --extra ocr python -m capture.devserver ...`"
         )
-    from capture.extraction.vlm import client_from_settings
     from capture.worker.loop import run_worker
-    from capture.worker.process import Engines
 
-    engines = Engines(ocr=ocr, vlm=client_from_settings(settings) if mode == "vlm" else None)
+    engines = build_engines(settings.model_copy(update={"reader": mode}), ocr)
     stop = threading.Event()
     sessions = make_sessionmaker(settings.database_url)
     threading.Thread(target=run_worker, args=(sessions, settings, engines, stop, "devserver"), name="worker", daemon=True).start()
@@ -98,12 +99,13 @@ def main() -> None:
     if args.seed_demo:
         print(f"Sample records added: {seed_demo(make_sessionmaker(settings.database_url), settings)}")
     if args.worker != "off":
-        settings = settings.model_copy(update={"extraction_enabled": True})
+        settings = settings.model_copy(update={"extraction_enabled": True, "reader": args.worker})
     app = create_app(settings)
     if args.worker != "off":
         ocr = app.state.id_reader.ocr  # one OCR for the patient ID and the form, so a page is read once
         start_worker(settings, args.worker, ocr)
-        ocr.warm()
+        if needs_ocr(settings):
+            ocr.warm()
     print(f"Demo users (password {DEMO_PASSWORD!r}): " + ", ".join(u[0] for u in DEMO_USERS))
     uvicorn.run(app, host="127.0.0.1", port=args.port)
 

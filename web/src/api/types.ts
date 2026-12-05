@@ -112,11 +112,32 @@ export interface AiField {
   sources: SourceBox[];
   edited: boolean;
   value: unknown;
+  /** "hospital": a blank the photo left, filled from the hospital system. */
+  origin?: "photo" | "hospital";
+  /** The hospital's value when it differs from what the photo says (the photo's value is kept). */
+  hospital_value?: unknown;
+}
+
+/** How filling blanks from the hospital system went for this record. */
+export interface EmrFill {
+  status: "filled" | "nothing_to_fill" | "unavailable" | "not_at_hospital";
+  filled: number;
+  differs: number;
 }
 
 export interface Extraction {
   model: string;
   fields: Record<string, AiField>;
+  emr?: EmrFill | null;
+}
+
+export interface PacsPull {
+  studies_at_pacs: number;
+  added: number;
+  already_here: number;
+  unsupported: number;
+  failed: number;
+  record_ids: string[];
 }
 
 export interface RecordSummary {

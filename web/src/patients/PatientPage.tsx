@@ -1,7 +1,7 @@
 import { Camera, ClipboardList, FileText, Stethoscope, UserPlus } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { usePatient } from "../api/hooks";
+import { usePacsPull, usePatient } from "../api/hooks";
 import type { PatientDetail } from "../api/types";
 import { useCurrentUser } from "../auth/RequireAuth";
 import { RecordList } from "../records/RecordList";
@@ -48,6 +48,26 @@ function PatientBanner({ p, actions }: { p: PatientDetail; actions: ReactNode })
   );
 }
 
+/** Opening a chart asks the PACS for this patient's scans (doctors only). Safe to repeat: a scan is brought in once. */
+function PacsStatus({ regNo }: { regNo: string }) {
+  const pull = usePacsPull(regNo);
+  const asked = useRef<string | null>(null);
+  const { mutate } = pull;
+  useEffect(() => {
+    if (asked.current === regNo) return;
+    asked.current = regNo;
+    mutate();
+  }, [regNo, mutate]);
+  if (pull.isPending) return <Notice tone="info" role="status">Checking the scan archive (PACS) for new CT, MRI and X-ray studies…</Notice>;
+  if (pull.isError) return <Notice tone="warn">The scan archive (PACS) could not be reached. Scans can be added by photo instead. <button type="button" onClick={() => pull.mutate()} className="font-semibold underline underline-offset-2">Try again</button></Notice>;
+  if (!pull.data) return null;
+  const { added, studies_at_pacs: total, failed } = pull.data;
+  if (added > 0) return <Notice tone="ok" role="status">{added} new {added === 1 ? "scan" : "scans"} brought in from the PACS. Open the Documents tab to check {added === 1 ? "it" : "them"}.</Notice>;
+  if (failed > 0) return <Notice tone="warn">{failed} {failed === 1 ? "study" : "studies"} at the PACS could not be fetched. <button type="button" onClick={() => pull.mutate()} className="font-semibold underline underline-offset-2">Try again</button></Notice>;
+  if (total === 0) return <p className="mb-3 text-xs text-ink-600">No scans for this patient at the PACS.</p>;
+  return null;
+}
+
 export default function PatientPage() {
   const { regNo = "" } = useParams();
   const me = useCurrentUser();
@@ -84,6 +104,11 @@ export default function PatientPage() {
     <div>
       <PageHeader back={{ to: "/patients", label: "All patients" }} title="Patient chart" subtitle={p.profile ? profileLine(p.profile) : "Patient registry"} />
       <PatientBanner p={p} actions={actions} />
+      {me.role === "doctor" && (
+        <div className="mb-3">
+          <PacsStatus regNo={p.reg_no} />
+        </div>
+      )}
 
       <div role="tablist" aria-label="Chart sections" className="mb-4 flex gap-0.5 overflow-x-auto border-b border-ink-200">
         {tabs.map(({ id, label, icon: Icon, count }) => {

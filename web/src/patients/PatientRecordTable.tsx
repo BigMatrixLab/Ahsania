@@ -67,7 +67,6 @@ function plainValue(field: FieldDef, value: unknown): string {
 
 function ValueCell({ field, value, onChange, editable }: { field: FieldDef; value: unknown; onChange: (v: unknown) => void; editable: boolean }) {
   const label = labelOf(field);
-  // Temporary: every typed field is editable on the patient chart (including DICOM / conditional rows).
   if (!editable) {
     return <span className={`block px-2 py-1.5 text-sm ${isEmptyValue(value) ? "text-ink-400" : "text-ink-900"}`}>{plainValue(field, value)}</span>;
   }

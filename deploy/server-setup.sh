@@ -43,6 +43,8 @@ CAPTURE_COOKIE_SECURE=true
 CAPTURE_EXTRACTION_ENABLED=false
 # The stand-in hospital until AMCGH IT gives the real API (then: http, URL and token).
 CAPTURE_HOSPITAL=stub
+# Scans: made-up ones until the PACS gateway exists (then: http, URL and token; docs/pacs-api.md).
+CAPTURE_PACS=stub
 UV_PYTHON_PREFERENCE=only-system
 UV_CACHE_DIR=$APP_DIR/.uv-cache
 EOF
@@ -66,6 +68,27 @@ ExecStart=$APP_DIR/current/server/.venv/bin/uvicorn --factory capture.api.app:cr
 Restart=always
 RestartSec=3
 MemoryMax=400M
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+echo "== the reading worker (installed, not started): prescriptions read by a hosted vision model, see deploy/README.md"
+cat > /etc/systemd/system/capture-worker.service <<EOF
+[Unit]
+Description=AMCGH capture app (reading worker)
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+User=capture
+Group=capture
+WorkingDirectory=$APP_DIR/current/server
+EnvironmentFile=/etc/capture/capture.env
+ExecStart=$APP_DIR/current/server/.venv/bin/python -m capture.worker
+Restart=always
+RestartSec=5
+MemoryMax=300M
 
 [Install]
 WantedBy=multi-user.target

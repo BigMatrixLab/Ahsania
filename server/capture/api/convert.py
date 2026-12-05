@@ -53,8 +53,10 @@ def extraction_view(record: Record) -> dict[str, Any] | None:
             "sources": entry["sources"],
             "edited": not _same(current.get(path), entry.get("value")),
             "value": entry.get("value"),
+            "origin": entry.get("origin", "photo"),
+            "hospital_value": entry.get("hospital_value"),
         }
-    return {"model": record.extraction.get("model"), "fields": fields}
+    return {"model": record.extraction.get("model"), "fields": fields, "emr": record.extraction.get("emr")}
 
 
 def ai_counts(record: Record) -> tuple[int, int]:
