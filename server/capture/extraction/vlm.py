@@ -1,16 +1,18 @@
 """Clients for the vision-language model that fills forms from photos (spec §3).
 
 `VlmClient` speaks the OpenAI-compatible chat API (self-hosted vLLM, or a hosted service). `AnthropicVlmClient`, in
-anthropic_vlm.py, speaks Claude's Messages API. Both give the same two answers: a filled form (`extract`) and the
-patient's RC number from one page (`read_reg_no`), so the rest of the app does not care which one is behind them.
+anthropic_vlm.py, speaks Claude's Messages API. `BedrockVlmClient`, in bedrock_vlm.py, speaks Amazon Bedrock and reads
+page by page like RxCloud. All give the same two answers: a filled form (`extract`) and the patient's RC number from one
+page (`read_reg_no`), so the rest of the app does not care which one is behind them.
 """
 
 import base64
 import io
 import json
 import re
-from dataclasses import dataclass
-from typing import Protocol
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any, Protocol
 
 import httpx
 from PIL import Image
@@ -29,6 +31,10 @@ class VlmError(Exception):
     """The model server answered, but not with a usable result. The job uses up an attempt."""
 
 
+# Called after each page with how many pages are done. It may raise to stop the reading (see capture.worker.process).
+OnPage = Callable[[int], None]
+
+
 @dataclass(frozen=True)
 class VlmAnswer:
     text: str
@@ -36,12 +42,14 @@ class VlmAnswer:
     model: str
     # Per-field confidence when the provider has no token probabilities and the model reported unclear fields itself.
     confidences: dict[str, float] | None = None
+    # What the doctor should check against the photo: {"type", "pages", "field"} (page_merge.py), never page text.
+    warnings: list[dict[str, Any]] = field(default_factory=list)
 
 
 class VisionModel(Protocol):
     model: str
 
-    def extract(self, tpl: TemplateDef, pages: list[bytes]) -> "VlmAnswer": ...
+    def extract(self, tpl: TemplateDef, pages: list[bytes], on_page: OnPage | None = None) -> "VlmAnswer": ...
 
     def read_reg_no(self, page: bytes) -> str | None: ...
 
@@ -151,7 +159,8 @@ class VlmClient:
         except (ValueError, KeyError, IndexError, TypeError):
             raise VlmError("the model server's answer was not understood") from None
 
-    def extract(self, tpl: TemplateDef, pages: list[bytes]) -> VlmAnswer:
+    def extract(self, tpl: TemplateDef, pages: list[bytes], on_page: OnPage | None = None) -> VlmAnswer:
+        """All pages go in one request, so there is no progress to report to `on_page`."""
         choice = self._post(self.request_body(tpl, pages))
         text = (choice.get("message") or {}).get("content")
         if choice.get("finish_reason") == "length" or not isinstance(text, str):
@@ -189,8 +198,20 @@ def client_from_settings(settings: Settings, transport: httpx.BaseTransport | No
             max_image_side=settings.vlm_max_image_side,
             transport=transport,
         )
+    if settings.vlm_provider == "bedrock":
+        from capture.extraction.bedrock_vlm import DEFAULT_IMAGE_SIDE, DEFAULT_MODEL, DEFAULT_TIMEOUT_S, BedrockVlmClient
+
+        chosen = settings.model_fields_set  # the general defaults suit a self-hosted model; Bedrock has RxCloud's
+        return BedrockVlmClient(
+            settings.bedrock_region,
+            settings.vlm_model if "vlm_model" in chosen else DEFAULT_MODEL,
+            api_key=settings.vlm_api_key,
+            timeout=settings.vlm_timeout_s if "vlm_timeout_s" in chosen else DEFAULT_TIMEOUT_S,
+            max_image_side=settings.vlm_max_image_side if "vlm_max_image_side" in chosen else DEFAULT_IMAGE_SIDE,
+            transport=transport,
+        )
     if settings.vlm_provider != "openai":
-        raise ValueError(f"CAPTURE_VLM_PROVIDER must be 'openai' or 'anthropic', not {settings.vlm_provider!r}")
+        raise ValueError(f"CAPTURE_VLM_PROVIDER must be 'openai', 'anthropic' or 'bedrock', not {settings.vlm_provider!r}")
     return VlmClient(
         settings.vlm_url,
         settings.vlm_model,

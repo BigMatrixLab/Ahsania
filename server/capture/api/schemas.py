@@ -141,6 +141,7 @@ class RecordDetail(RecordSummary):
     errors: list[dict[str, str]]
     duplicate_of: list[uuid.UUID] = []
     extraction_queued_at: datetime | None = None
+    pages_read: int = 0  # while processing, for readers that go page by page
     hospital_snapshot: dict[str, Any] | None = None
     hospital_sync: dict[str, Any] | None = None
 

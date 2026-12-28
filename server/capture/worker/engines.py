@@ -6,11 +6,13 @@ from capture.extraction.vlm import client_from_settings
 from capture.hospital.client import make_hospital
 from capture.worker.process import Engines
 
+HOSTED_READERS = ("anthropic", "bedrock")
+
 
 def needs_ocr(settings: Settings) -> bool:
     """Plain rules always need OCR. A self-hosted model keeps it for the source boxes under each field.
     A hosted vision API reads the page itself, so the server needs no OCR (and no 2 GB of memory for it)."""
-    return settings.reader == "rules" or settings.vlm_provider != "anthropic"
+    return settings.reader == "rules" or settings.vlm_provider not in HOSTED_READERS
 
 
 def build_engines(settings: Settings, ocr: OcrEngine | None = None) -> Engines:

@@ -15,6 +15,7 @@ from sqlalchemy.engine import make_url
 
 from capture.api.app import create_app
 from capture.auth.passwords import hash_password
+from capture.bedrock_env import with_bedrock_env
 from capture.config import Settings
 from capture.db.base import make_sessionmaker
 from capture.db.migrate import upgrade
@@ -93,9 +94,24 @@ def main() -> None:
         "vlm: PaddleOCR + the model server at CAPTURE_VLM_URL",
     )
     parser.add_argument("--seed-demo", action="store_true", help="add made-up sample patients to an empty database")
+    parser.add_argument(
+        "--bedrock-env",
+        type=Path,
+        help="read photos with Claude on Bedrock (implies --worker vlm), using the BEDROCK_* key, region and model in this env file; "
+        "pages are sent to Amazon, so use made-up documents only",
+    )
     args = parser.parse_args()
+    if args.bedrock_env is not None:
+        if args.worker == "rules":
+            parser.error("--bedrock-env cannot be combined with --worker rules")
+        args.worker = "vlm"
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = prepare(args.reset)
+    if args.bedrock_env is not None:
+        try:
+            settings = with_bedrock_env(settings, args.bedrock_env)
+        except ValueError as e:
+            parser.error(str(e))
     if args.seed_demo:
         print(f"Sample records added: {seed_demo(make_sessionmaker(settings.database_url), settings)}")
     if args.worker != "off":

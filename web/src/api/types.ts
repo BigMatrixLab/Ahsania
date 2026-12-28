@@ -125,10 +125,18 @@ export interface EmrFill {
   differs: number;
 }
 
+/** Something reading the photo could not settle. Pages count from 1. */
+export interface ReadingWarning {
+  type: "page_not_read" | "page_cut_off" | "pages_differ";
+  pages: number[];
+  field: string | null;
+}
+
 export interface Extraction {
   model: string;
   fields: Record<string, AiField>;
   emr?: EmrFill | null;
+  warnings?: ReadingWarning[];
 }
 
 export interface PacsPull {
@@ -165,6 +173,8 @@ export interface RecordDetail extends RecordSummary {
   values: Record<string, unknown>;
   extraction: Extraction | null;
   extraction_queued_at: string | null;
+  /** While processing: how many pages have been read (stays 0 for readers that take all pages at once). */
+  pages_read?: number;
   row_version: number;
   files: FileOut[];
   events: EventOut[];

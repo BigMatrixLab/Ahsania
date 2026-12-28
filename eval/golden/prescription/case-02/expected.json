@@ -1,0 +1,24 @@
+{
+  "style": "typed",
+  "values": {
+    "prescription_date": "2026-04-20",
+    "age_years": 56,
+    "sex": "female",
+    "medicines": [
+      {
+        "name": "Tab. Montelukast",
+        "strength": "10 mg",
+        "dose": "0+0+1",
+        "duration": "30 days"
+      },
+      {
+        "name": "Tab. Montelukast",
+        "strength": "10 mg",
+        "dose": "1+0+0",
+        "duration": "30 days"
+      }
+    ],
+    "advice": "Avoid dust"
+  },
+  "ignore": []
+}

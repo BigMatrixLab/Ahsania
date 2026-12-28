@@ -20,7 +20,8 @@ import { hospitalChanges, withDerived } from "./hospital";
 import { ApproveChanges, HospitalSync } from "./HospitalSync";
 import { historyLines } from "./history";
 import { PageViewer } from "./PageViewer";
-import { availableActions, canDelete, canEdit, type UiAction } from "./permissions";
+import { availableActions, canDelete, canEdit, canReadAgain, type UiAction } from "./permissions";
+import { ReadingWarnings } from "./ReadingWarnings";
 import { useAutosave, type SaveState } from "./useAutosave";
 
 /** The server's 409 for a stale row_version. Any other 409 carries its own reason, which is shown as it is. */
@@ -32,7 +33,14 @@ const DONE: Record<UiAction, string> = {
   return: "Sent back to the doctor",
   reopen: "Reopened",
   fill_by_hand: "Stopped reading — fill the form in by hand",
+  read_again: "", // the "Reading…" line says it
 };
+
+/** Readers that go page by page say how far they are; the others only that they are busy. */
+function readingText(pagesRead: number, pages: number): string {
+  if (pagesRead === 0 || pages < 2) return "Reading this document…";
+  return pagesRead < pages ? `Reading page ${pagesRead + 1} of ${pages}…` : "All pages read. Putting the form together…";
+}
 
 /** What happened when the photo's blanks were filled from the hospital system. */
 function EmrNotice({ emr }: { emr: EmrFill }) {
@@ -181,8 +189,12 @@ function RecordView({ record: r }: { record: RecordDetail }) {
 
   function goToField(path: string) {
     const field = document.querySelector(`[data-field="${CSS.escape(path)}"]`);
-    field?.scrollIntoView({ block: "center" });
-    field?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+    // A closed section keeps its fields out of view: open it first.
+    field?.closest("[hidden]")?.closest("section")?.querySelector<HTMLElement>('button[aria-expanded="false"]')?.click();
+    requestAnimationFrame(() => {
+      field?.scrollIntoView({ block: "center" });
+      field?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+    });
   }
 
   const form = (
@@ -306,7 +318,9 @@ function RecordView({ record: r }: { record: RecordDetail }) {
       {r.status === "processing" && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-ink-200 bg-white p-3.5 text-sm text-ink-800">
           <Loader2 aria-hidden="true" className="size-5 animate-spin text-brand-700 motion-reduce:animate-none" />
-          <span className="flex-1">Reading this document…</span>
+          <span role="status" className="flex-1">
+            {readingText(r.pages_read ?? 0, r.files.filter((f) => f.kind === "page").length)}
+          </span>
           {actions.includes("fill_by_hand") && (
             <button type="button" disabled={busy} onClick={() => void run("fill_by_hand")} className={secondaryButton}>
               Fill by hand now
@@ -314,7 +328,22 @@ function RecordView({ record: r }: { record: RecordDetail }) {
           )}
         </div>
       )}
-      {r.status === "draft" && r.extraction_status === "failed" && <Notice tone="warn">This document could not be read. Fill the form in by hand.</Notice>}
+      {r.status === "draft" && r.extraction_status === "failed" && (
+        <Notice tone="warn">
+          This document could not be read. Fill the form in by hand
+          {canReadAgain(me.role, r, values) ? (
+            <>
+              , or try once more.
+              <button type="button" disabled={busy} onClick={() => void run("read_again")} className={`${secondaryButton} ml-2`}>
+                Read again
+              </button>
+            </>
+          ) : (
+            "."
+          )}
+        </Notice>
+      )}
+      {(r.status === "draft" || r.status === "pending_admin") && <ReadingWarnings warnings={r.extraction?.warnings ?? []} fields={fields} onGoTo={goToField} />}
       {r.status === "draft" && r.extraction && (
         <p className="text-sm text-ink-700">
           Filled in from the photo. Check the amber fields, and tap any field to see where it was read.

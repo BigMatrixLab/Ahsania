@@ -16,7 +16,7 @@ import httpx
 
 from capture.extraction.schema import SYSTEM_PROMPT, json_schema_for, prompt_for
 from capture.extraction.spans import leaf_spans
-from capture.extraction.vlm import ID_PROMPT, ID_SCHEMA, VlmAnswer, VlmError, VlmUnavailable, image_for_model, reg_no_from_answer
+from capture.extraction.vlm import ID_PROMPT, ID_SCHEMA, OnPage, VlmAnswer, VlmError, VlmUnavailable, image_for_model, reg_no_from_answer
 from capture.formschema.model import TemplateDef
 
 API_VERSION = "2023-06-01"
@@ -103,7 +103,8 @@ class AnthropicVlmClient:
                 return block["input"]
         raise VlmError("the model did not fill in the form")
 
-    def extract(self, tpl: TemplateDef, pages: list[bytes]) -> VlmAnswer:
+    def extract(self, tpl: TemplateDef, pages: list[bytes], on_page: OnPage | None = None) -> VlmAnswer:
+        """All pages go in one request, so there is no progress to report to `on_page`."""
         result = self._call(self.request_body(tpl, pages), FORM_TOOL)
         form = result.get("form")
         if not isinstance(form, dict):

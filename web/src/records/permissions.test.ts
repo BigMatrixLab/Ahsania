@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableActions, canDelete, canEdit } from "./permissions";
+import { availableActions, canDelete, canEdit, canReadAgain } from "./permissions";
 
 describe("canEdit", () => {
   it.each([
@@ -33,6 +33,23 @@ describe("availableActions", () => {
   });
   it("gives the admin nothing to do on a draft", () => {
     expect(availableActions("admin", "draft")).toEqual([]);
+  });
+});
+
+describe("canReadAgain", () => {
+  const failed = { status: "draft", extraction_status: "failed" } as const;
+  it("is for a doctor whose photo could not be read and who has typed nothing", () => {
+    expect(canReadAgain("doctor", failed, {})).toBe(true);
+    expect(canReadAgain("doctor", failed, { a: null, b: " ", c: [{ d: null }] })).toBe(true);
+  });
+  it("is refused once anything is typed: false and 0 are answers", () => {
+    expect(canReadAgain("doctor", failed, { a: false })).toBe(false);
+    expect(canReadAgain("doctor", failed, { c: [{ d: 0 }] })).toBe(false);
+  });
+  it("is refused to the admin and for any other state", () => {
+    expect(canReadAgain("admin", failed, {})).toBe(false);
+    expect(canReadAgain("doctor", { status: "draft", extraction_status: "done" }, {})).toBe(false);
+    expect(canReadAgain("doctor", { status: "processing", extraction_status: "pending" }, {})).toBe(false);
   });
 });
 

@@ -9,6 +9,7 @@ class Action(enum.StrEnum):
     RETURN = "return"
     REOPEN = "reopen"
     FILL_BY_HAND = "fill_by_hand"
+    READ_AGAIN = "read_again"
 
 
 class TransitionError(Exception):
@@ -28,7 +29,8 @@ def can_delete(role: str, status: str, ever_sent: bool) -> bool:
     return role == Role.DOCTOR and status in (Status.PROCESSING, Status.DRAFT) and not ever_sent
 
 
-def next_status(*, action: str, role: str, status: str, comment: str | None, has_errors: bool) -> Status:
+def next_status(*, action: str, role: str, status: str, comment: str | None, has_errors: bool, unread: bool = False) -> Status:
+    """`unread`: the AI failed to read the record and nobody has typed anything into it yet."""
     has_comment = bool(comment and comment.strip())
     if action == Action.SUBMIT:
         if role != Role.DOCTOR:
@@ -66,4 +68,10 @@ def next_status(*, action: str, role: str, status: str, comment: str | None, has
         if status != Status.PROCESSING:
             raise TransitionError("This record is not waiting for the AI")
         return Status.DRAFT
+    if action == Action.READ_AGAIN:
+        if role != Role.DOCTOR:
+            raise TransitionError("Only a doctor can have a document read again", 403)
+        if status != Status.DRAFT or not unread:
+            raise TransitionError("Only a document that could not be read, with an empty form, can be read again")
+        return Status.PROCESSING
     raise TransitionError(f"Unknown action: {action}", 422)

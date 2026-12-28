@@ -56,7 +56,12 @@ def extraction_view(record: Record) -> dict[str, Any] | None:
             "origin": entry.get("origin", "photo"),
             "hospital_value": entry.get("hospital_value"),
         }
-    return {"model": record.extraction.get("model"), "fields": fields, "emr": record.extraction.get("emr")}
+    return {
+        "model": record.extraction.get("model"),
+        "fields": fields,
+        "emr": record.extraction.get("emr"),
+        "warnings": record.extraction.get("warnings", []),
+    }
 
 
 def ai_counts(record: Record) -> tuple[int, int]:
@@ -99,6 +104,7 @@ def record_detail(
     phase3_enabled: bool,
     duplicate_of: Iterable[uuid.UUID] = (),
     extraction_queued_at: datetime | None = None,
+    pages_read: int = 0,
 ) -> RecordDetail:
     summary = record_summary(record, events[-1] if events else None, any(e.action == "submit" for e in events))
     return RecordDetail(
@@ -123,6 +129,7 @@ def record_detail(
         errors=errors,
         duplicate_of=list(duplicate_of),
         extraction_queued_at=extraction_queued_at,
+        pages_read=pages_read,
         hospital_snapshot=record.hospital_snapshot,
         hospital_sync=record.hospital_sync,
     )

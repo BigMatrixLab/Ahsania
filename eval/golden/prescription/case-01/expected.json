@@ -1,0 +1,48 @@
+{
+  "style": "typed",
+  "values": {
+    "prescription_date": "2026-03-12",
+    "age_years": 61,
+    "sex": "male",
+    "symptom_cough": true,
+    "symptom_blood": true,
+    "symptom_fever": false,
+    "symptom_weeks": 6,
+    "smoking_status": "former",
+    "tobacco_type": "bidi",
+    "sticks_per_day": 20,
+    "smoking_years": 30,
+    "past_hypertension": true,
+    "weight_kg": 58,
+    "spo2_percent": 95,
+    "pulse_bpm": 88,
+    "bp_systolic": 140,
+    "bp_diastolic": 85,
+    "tumor_side": "right lung",
+    "diagnosis_text": "Suspected Ca lung, right",
+    "medicines": [
+      {
+        "name": "Tab. Omeprazole",
+        "strength": "20 mg",
+        "dose": "1+0+1",
+        "duration": "14 days"
+      },
+      {
+        "name": "Tab. Paracetamol",
+        "strength": "500 mg",
+        "dose": "1+1+1",
+        "duration": "5 days"
+      },
+      {
+        "name": "Syp. Ambroxol",
+        "strength": null,
+        "dose": "2 tsf 3 times daily",
+        "duration": "7 days"
+      }
+    ],
+    "investigations_advised": "CT chest with contrast, CBC",
+    "advice": "Drink plenty of water",
+    "follow_up_date": "2026-03-26"
+  },
+  "ignore": []
+}

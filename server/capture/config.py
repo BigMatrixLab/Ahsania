@@ -30,9 +30,12 @@ class Settings(BaseSettings):
     reader: str = "rules"  # how forms are filled: "rules" (OCR and plain rules, CPU only) or "vlm" (a vision model, see vlm_provider)
     # Which vision model "vlm" talks to. "openai": any OpenAI-compatible server (self-hosted vLLM, or a hosted API) at vlm_url.
     # "anthropic": Claude's Messages API at vlm_url (default https://api.anthropic.com), named by vlm_model.
+    # "bedrock": Claude on Amazon Bedrock in bedrock_region, page by page like RxCloud. Unless they are set, vlm_model is
+    # eu.anthropic.claude-sonnet-4-6, vlm_timeout_s 240 and vlm_max_image_side 2048 (extraction/bedrock_vlm.py).
     # A hosted provider receives the photographed page, so enable it only with the hospital's written agreement.
     vlm_provider: str = "openai"
-    vlm_api_key: str = ""  # sent as a bearer token ("openai") or as x-api-key ("anthropic")
+    vlm_api_key: str = ""  # sent as a bearer token ("openai", "bedrock") or as x-api-key ("anthropic")
+    bedrock_region: str = "eu-north-1"  # the AWS region of the Bedrock API key, for "bedrock"
     vlm_logprobs: bool = True  # False for hosted APIs that give no token probabilities: the model flags unclear fields itself
     vlm_reads_patient_id: bool = True  # with reader=vlm, the model also finds the RC number on a photo (no local OCR needed)
     emr_fill: bool = True  # after a photo is read, blank fields are filled from the hospital system's record of the same RC number

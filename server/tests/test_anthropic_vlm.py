@@ -107,5 +107,5 @@ def test_settings_pick_the_provider(settings):
     assert isinstance(client_from_settings(claude), AnthropicVlmClient)
     with pytest.raises(ValueError, match="CAPTURE_VLM_API_KEY"):
         client_from_settings(claude.model_copy(update={"vlm_api_key": ""}))
-    with pytest.raises(ValueError, match="'openai' or 'anthropic'"):
+    with pytest.raises(ValueError, match="'openai', 'anthropic' or 'bedrock'"):
         client_from_settings(claude.model_copy(update={"vlm_provider": "other"}))

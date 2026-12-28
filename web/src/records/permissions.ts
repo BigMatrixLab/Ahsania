@@ -1,11 +1,12 @@
 import type { Role, Status } from "../api/types";
+import { isEmptyValue } from "./fieldPaths";
 
 /** Mirrors capture.workflow.rules.can_edit on the server. */
 export function canEdit(role: Role, status: Status): boolean {
   return role === "doctor" && status === "draft";
 }
 
-export type UiAction = "submit" | "approve" | "return" | "reopen" | "fill_by_hand";
+export type UiAction = "submit" | "approve" | "return" | "reopen" | "fill_by_hand" | "read_again";
 
 export function availableActions(role: Role, status: Status): UiAction[] {
   if (role === "doctor" && status === "draft") return ["submit"];
@@ -13,6 +14,17 @@ export function availableActions(role: Role, status: Status): UiAction[] {
   if (role === "admin" && status === "pending_admin") return ["approve", "return"];
   if (role === "admin" && status === "approved") return ["reopen"];
   return [];
+}
+
+function isBlankDeep(value: unknown): boolean {
+  if (Array.isArray(value)) return value.every(isBlankDeep);
+  if (value && typeof value === "object") return Object.values(value).every(isBlankDeep);
+  return isEmptyValue(value);
+}
+
+/** Mirrors the server: reading again is for a photo the AI could not read, while nothing has been typed that it could overwrite. */
+export function canReadAgain(role: Role, r: { status: Status; extraction_status: string }, values: Record<string, unknown>): boolean {
+  return role === "doctor" && r.status === "draft" && r.extraction_status === "failed" && isBlankDeep(values);
 }
 
 /** Mirrors capture.workflow.rules.can_delete: a doctor's own capture, until it has gone to the admin once. */

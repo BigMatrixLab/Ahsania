@@ -21,10 +21,14 @@ from capture.formschema.model import TemplateDef
 from capture.formschema.store import template_def
 from capture.formschema.validate import document_date_of, validate_values
 from capture.hospital.client import Hospital, HospitalUnavailable, NotAtHospital
-from capture.jobqueue import ClaimedJob, lock_claimed, retry_later
+from capture.jobqueue import ClaimedJob, lock_claimed, report_page, retry_later
 from capture.storage import resolve_in_storage
 
 log = logging.getLogger("capture.worker")
+
+
+class ReadingStopped(Exception):
+    """Nobody waits for this result any more: do not read (or pay for) the remaining pages."""
 
 
 @dataclass
@@ -55,6 +59,16 @@ def _drop(sessions: sessionmaker, claimed: ClaimedJob) -> str:
         if job is not None:
             job.status = JobStatus.CANCELLED
     return "dropped"
+
+
+def _page_reporter(sessions: sessionmaker, claimed: ClaimedJob, now: Callable[[], datetime]) -> Callable[[int], None]:
+    def on_page(pages_read: int) -> None:
+        with sessions.begin() as db:
+            wanted = report_page(db, claimed, pages_read, now())
+        if not wanted:
+            raise ReadingStopped
+
+    return on_page
 
 
 def _finish(sessions: sessionmaker, claimed: ClaimedJob, apply: Callable[[Record], str]) -> str:
@@ -128,17 +142,18 @@ def process_job(
             for page_no, image in enumerate(pages, start=1):
                 lines.extend(engines.ocr.read(page_no, image))
         known_sources: dict | None = None
+        warnings: list[dict] = []
         if engines.vlm is None:
             found = read_by_rules(tpl, lines)
             raw, confidences, known_sources, model = found.values, found.confidences, found.sources, RULES_MODEL
         else:
-            answer = engines.vlm.extract(tpl, pages)
+            answer = engines.vlm.extract(tpl, pages, _page_reporter(sessions, claimed, now))
             try:
                 raw = json.loads(answer.text, parse_constant=_no_constants)
             except ValueError:
                 raise VlmError("the model's answer was not JSON") from None
             confidences = answer.confidences if answer.confidences is not None else field_confidences(answer.text, answer.tokens)
-            model = answer.model
+            model, warnings = answer.model, answer.warnings
         values = conform(tpl, raw)
         notes: dict = {}
         emr_report: dict | None = None
@@ -148,9 +163,13 @@ def process_job(
         extraction = build_extraction(
             tpl, values, confidences, lines, errors, settings.confidence_threshold, model, known_sources, notes, crosscheck=engines.ocr is not None
         )
+        if warnings:
+            extraction["warnings"] = warnings
         if emr_report is not None:
             extraction["emr"] = emr_report
         return _finish(sessions, claimed, _result(tpl, values, extraction))
+    except ReadingStopped:
+        return _drop(sessions, claimed)
     except VlmUnavailable as e:
         with sessions.begin() as db:
             return retry_later(db, claimed, str(e), now(), use_attempt=False)
