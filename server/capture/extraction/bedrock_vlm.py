@@ -15,12 +15,14 @@ import json
 import re
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 
 from capture.extraction.page_merge import PAGE_CUT_OFF, PAGE_NOT_READ, PageForm, blank_fields, fill_gaps, merge_pages, warning
+from capture.extraction.split import KINDS, PageInfo, checked_groups, group_by_rules, group_kind, page_info, without_clashes
 from capture.extraction.schema import SYSTEM_PROMPT, json_schema_for, prompt_for
 from capture.extraction.vlm import ID_PROMPT, OnPage, VlmAnswer, VlmError, VlmUnavailable, image_for_model, reg_no_from_answer
 from capture.formschema.model import TemplateDef
@@ -48,6 +50,16 @@ Rules:
 - Keep repeated medicines or tests as separate rows; never merge them.
 - If a word is unclear, write your best reading followed by [?]. Never guess silently.
 - Use null or [] for anything this page does not say."""
+SPLIT_RULES = """
+
+This upload may hold several separate documents, such as visits on different days and reports. Add two more keys:
+- "document_kind": one of {kinds}.
+- "continues_previous": true when this page carries on a document begun on an earlier page (it has no heading of its own, or says page 2 or later), false when a document begins here."""
+GROUP_RULES = """The {total} pages below come from one upload about one patient. It may be a single document or several.
+Group the pages into separate documents. A new visit, prescription or report is its own document, even when it concerns the same illness. A report and a prescription are always separate documents. Pages that carry on the same report or the same visit's prescription stay together, and a blank or unreadable page stays with its neighbour.
+Put every page from 1 to {total} in exactly one group. Return one JSON object of the form {{"documents": [{{"pages": [<page numbers>]}}]}}, with one entry per document.
+
+{listing}"""
 GAP_RULES = """The document's pages were already read once; these fields were still blank. Below is the text of all pages.
 Fill a field only when the text states it. Return one JSON object with the single key "form", an object that matches this JSON schema: {schema}
 
@@ -132,6 +144,10 @@ def _page_text(value: Any) -> str:
     return "\n".join(line for line in lines if isinstance(line, str))
 
 
+def _excerpt(text: str) -> str:
+    return text if len(text) <= 2400 else f"{text[:1600]}\n...\n{text[-800:]}"
+
+
 def _schema_text(tpl: TemplateDef) -> str:
     return json.dumps(json_schema_for(tpl), ensure_ascii=False, separators=(",", ":"))
 
@@ -208,10 +224,12 @@ class BedrockVlmClient:
         return text
 
     def _read_page(
-        self, tpl: TemplateDef, image: bytes, page: int, total: int, errors: list[str]
+        self, tpl: TemplateDef, image: bytes, page: int, total: int, errors: list[str], split: bool = False
     ) -> tuple[PageForm | None, str, dict[str, Any] | None]:
         """(the page's form, its text, a warning). The form is None when neither try gave a usable one; `errors` says why."""
         rules = PAGE_RULES.format(page=page, total=total, schema=_schema_text(tpl))
+        if split:
+            rules += SPLIT_RULES.format(kinds=", ".join(f'"{k}"' for k in KINDS))
         content = [{"text": f"{prompt_for(tpl)}\n\n{rules}"}, self._image(image)]
         partial: dict[str, Any] | None = None
         for _ in range(PAGE_TRIES):
@@ -226,7 +244,7 @@ class BedrockVlmClient:
             except VlmError as e:
                 errors.append(str(e))
                 continue
-            return PageForm(page, answer["form"], _unclear_paths(answer.get("unclear_fields"))), _page_text(answer.get("extracted_text")), None
+            return PageForm(page, answer["form"], _unclear_paths(answer.get("unclear_fields")), answer.get("document_kind"), answer.get("continues_previous")), _page_text(answer.get("extracted_text")), None
         if partial is not None:
             return PageForm(page, partial), "", warning(PAGE_CUT_OFF, [page])
         return None, "", warning(PAGE_NOT_READ, [page])
@@ -239,41 +257,88 @@ class BedrockVlmClient:
         except (VlmError, VlmUnavailable):
             return {}
 
-    def extract(self, tpl: TemplateDef, pages: list[bytes], on_page: OnPage | None = None) -> VlmAnswer:
-        forms: list[PageForm] = []
-        texts: list[str] = []
-        warnings: list[dict[str, Any]] = []
+    def _read_pages(self, tpl: TemplateDef, pages: list[bytes], on_page: OnPage | None, split: bool = False):
+        forms: dict[int, PageForm] = {}
+        texts: dict[int, str] = {}
+        warnings: dict[int, dict[str, Any]] = {}
         errors: list[str] = []
         for number, image in enumerate(pages, start=1):
             try:
-                form, text, problem = self._read_page(tpl, image, number, len(pages), errors)
+                form, text, problem = self._read_page(tpl, image, number, len(pages), errors, split)
             except VlmUnavailable as e:
                 if number == 1:
                     raise  # nothing read or paid for yet: the job can wait for as long as it takes
                 raise VlmError(f"{e} after {number - 1} of {len(pages)} pages") from None  # a limited number of re-reads
             if form is not None:
-                forms.append(form)
+                forms[number] = form
             if text.strip():
-                texts.append(f"--- Page {number} ---\n{text}")
+                texts[number] = text
             if problem is not None:
-                warnings.append(problem)
+                warnings[number] = problem
             if on_page is not None:
                 on_page(number)
         if not forms:
             raise VlmError(errors[-1] if errors else "there were no pages to read")
+        return forms, texts, warnings
 
-        merged = merge_pages(tpl.fields, forms)
+    def _assemble(self, tpl: TemplateDef, numbers: list[int], forms, texts, warnings, kind: str | None = None) -> VlmAnswer:
+        """One form from these pages, numbered afresh from 1."""
+        own = {n: i for i, n in enumerate(numbers, start=1)}
+        merged = merge_pages(tpl.fields, [replace(forms[n], page=own[n]) for n in numbers if n in forms])
+        text = "\n\n".join(f"--- Page {own[n]} ---\n{texts[n]}" for n in numbers if n in texts)
         blanks = blank_fields(tpl.fields, merged.values)
-        if len(pages) > 1 and blanks and texts:
-            fill_gaps(tpl.fields, merged, self._look_again(tpl.model_copy(update={"fields": blanks}), "\n\n".join(texts)))
+        if len(numbers) > 1 and blanks and text:
+            fill_gaps(tpl.fields, merged, self._look_again(tpl.model_copy(update={"fields": blanks}), text))
         return VlmAnswer(
             text=json.dumps(merged.values, ensure_ascii=False, allow_nan=False),
             tokens=None,
             model=self.model,
             confidences=merged.confidences,
-            warnings=[*warnings, *merged.warnings],
-            page_text="\n\n".join(texts),
+            warnings=[*({**warnings[n], "pages": [own[n]]} for n in numbers if n in warnings), *merged.warnings],
+            page_text=text,
+            kind=kind,
         )
+
+    def extract(self, tpl: TemplateDef, pages: list[bytes], on_page: OnPage | None = None) -> VlmAnswer:
+        read = self._read_pages(tpl, pages, on_page)
+        return self._assemble(tpl, list(range(1, len(pages) + 1)), *read)
+
+    def _group(self, infos: list[PageInfo], texts: dict[int, str]) -> list[list[int]]:
+        listing = "\n\n".join(
+            f"--- Page {i.page} (kind: {i.kind or 'unknown'}; date: {i.date or 'none'}) ---\n{_excerpt(texts.get(i.page, ''))}" for i in infos
+        )
+        try:
+            raw = self._converse([{"text": GROUP_RULES.format(total=len(infos), listing=listing)}], 2000)
+            answer, _ = _DECODER.raw_decode(_from_the_object(raw))
+        except (VlmError, VlmUnavailable, ValueError):
+            answer = None
+        groups = checked_groups(answer, len(infos))
+        if groups is None:
+            return group_by_rules(infos)
+        # A group with nothing read in it joins a neighbour.
+        read = {i.page for i in infos if i.read}
+        by_page = {i.page: i for i in infos}
+        kept = [part for g in groups if read & set(g) for part in without_clashes([by_page[n] for n in g])]
+        for g in groups:
+            if not read & set(g):
+                host = next((k for k in reversed(kept) if k[0] < g[0]), kept[0])
+                host[:] = sorted(host + g)
+        return sorted(kept)
+
+    def extract_parts(self, tpl: TemplateDef, pages: list[bytes], on_page: OnPage | None = None) -> list[tuple[list[int], VlmAnswer]]:
+        """Read each page once, then give one answer per separate document in the upload."""
+        forms, texts, warnings = self._read_pages(tpl, pages, on_page, split=True)
+        infos = {
+            n: page_info(n, forms[n].form, forms[n].kind, forms[n].continues) if n in forms else PageInfo(n, read=False)
+            for n in range(1, len(pages) + 1)
+        }
+        groups = self._group(list(infos.values()), texts) if len(pages) > 1 and len(forms) > 1 else [list(infos)]
+        parts = []
+        for numbers in groups:
+            if on_page is not None and len(pages) > 1:
+                on_page(len(pages))
+            parts.append((numbers, self._assemble(tpl, numbers, forms, texts, warnings, group_kind([infos[n] for n in numbers]))))
+        return parts
 
     def chart_from_text(self, templates: list[TemplateDef], text: str) -> dict[str, Any]:
         """Chart answers stated by page text already read. The text is not stored."""

@@ -129,13 +129,14 @@ class RecordSummary(BaseModel):
     ai_amber: int = 0
     ai_red: int = 0
     conflict_count: int = 0  # chart answers a later document contradicts
+    document_kind: str | None = None  # what the reader took an uploaded document to be
     sent_to_admin: bool = False
+    row_version: int = 0
 
 
 class RecordDetail(RecordSummary):
     values: dict[str, Any]
     extraction: dict[str, Any] | None
-    row_version: int
     files: list[FileOut]
     events: list[EventOut]
     template: TemplateOut
@@ -181,6 +182,12 @@ class TransitionIn(BaseModel):
 
 
 
+class PatientTransitionIn(BaseModel):
+    action: Literal["submit", "approve", "return", "reopen"]
+    comment: str | None = None
+    versions: dict[uuid.UUID, int]  # every record this acts on, at the version the screen showed
+
+
 class HospitalPatientOut(BaseModel):
     rc: str
     imported: bool  # this patient already has a record of the asked form here
@@ -199,6 +206,7 @@ class ConflictIn(BaseModel):
 
 
 class PacsPullOut(BaseModel):
+    enabled: bool = True  # False: no real archive is connected
     studies_at_pacs: int  # how many studies the archive lists for this patient
     added: int  # new records made from them
     already_here: int  # studies brought in on an earlier visit

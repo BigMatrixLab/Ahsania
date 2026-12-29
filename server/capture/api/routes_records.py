@@ -7,7 +7,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from capture.api.deps import current_user, get_db, get_hospital, get_settings, require_roles
-from capture.api.schemas import ChartConflictIn, ConflictIn, CreateMeta, ReadIdOut, RecordDetail, RecordSummary, TransitionIn, ValuesIn
+from capture.api.schemas import ChartConflictIn, ConflictIn, CreateMeta, PatientTransitionIn, ReadIdOut, RecordDetail, RecordSummary, TransitionIn, ValuesIn
 from capture.clock import today
 from capture.config import Settings
 from capture.db.models import ExtractionStatus, Record, RecordFile, ReviewEvent, Role, Status, Template, User
@@ -226,6 +226,51 @@ def transition(
     if body.action == Action.APPROVE and template_def(record.template).hospital:
         background.add_task(_sync_after_approval, request.app, record.id, user.id)
     return detail_for(db, record)
+
+
+_ACTS_ON = {Action.SUBMIT: Status.DRAFT, Action.APPROVE: Status.PENDING_ADMIN, Action.RETURN: Status.PENDING_ADMIN, Action.REOPEN: Status.APPROVED}
+
+
+@router.post("/patients/{reg_no}/transition", response_model=list[RecordSummary])
+def patient_transition(
+    reg_no: str,
+    body: PatientTransitionIn,
+    request: Request,
+    background: BackgroundTasks,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> list[RecordSummary]:
+    """Move all of a patient's eligible records together, or none of them."""
+    action = Action(body.action)
+    # The worker locks a processing record before its chart, so leave those rows alone.
+    reading = db.scalar(select(Record.id).where(Record.reg_no == reg_no, Record.status == Status.PROCESSING).limit(1))
+    records = list(db.scalars(select(Record).where(Record.reg_no == reg_no, Record.status.not_in([Status.DELETED, Status.PROCESSING])).order_by(Record.id).with_for_update()))
+    if not records and reading is None:
+        raise HTTPException(status_code=404, detail="Patient not found")
+    if action == Action.SUBMIT and reading is not None:
+        raise HTTPException(status_code=409, detail="A document is still being read")
+    chosen = [r for r in records if r.status == _ACTS_ON[action]]
+    if not chosen or {r.id: r.row_version for r in chosen} != body.versions:
+        raise HTTPException(status_code=409, detail=CONFLICT_MESSAGE)
+    comment = (body.comment or "").strip() or None
+    for record in chosen:
+        errors = validate_values(template_def(record.template), record.field_values, today())
+        try:
+            record.status = next_status(action=action, role=user.role, status=record.status, comment=comment, has_errors=bool(errors))
+        except TransitionError as e:
+            db.rollback()
+            raise HTTPException(status_code=e.http_status, detail=e.message) from None
+        if action == Action.SUBMIT and (record.extraction or {}).get("conflicts"):
+            db.rollback()
+            raise HTTPException(status_code=422, detail="Settle the conflicting answers before approving")
+        record.row_version += 1
+        db.add(ReviewEvent(record_id=record.id, actor_id=user.id, action=action, comment=comment))
+    db.commit()
+    if action == Action.APPROVE:
+        for record in chosen:
+            if template_def(record.template).hospital:
+                background.add_task(_sync_after_approval, request.app, record.id, user.id)
+    return summaries(db, chosen)
 
 
 def _sync_after_approval(app, record_id: uuid.UUID, actor_id: int) -> None:

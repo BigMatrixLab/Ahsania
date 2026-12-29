@@ -18,7 +18,7 @@ const state: { me: Me; records: RecordSummary[] } = { me: DOCTOR, records: [] };
 
 vi.mock("../auth/RequireAuth", () => ({ useCurrentUser: () => state.me }));
 vi.mock("../api/hooks", () => ({
-  useRecords: (filter: { status?: string }) => ({ isPending: false, data: state.records.filter((r) => r.status === filter.status) }),
+  useRecords: (filter: { status?: string }) => ({ isPending: false, data: state.records.filter((r) => !filter.status || r.status === filter.status) }),
 }));
 
 function record(id: string, status: RecordSummary["status"], lastAction = "upload"): RecordSummary {
@@ -112,10 +112,10 @@ describe("HomePage panels", () => {
     renderHome();
 
     const sentBack = (await screen.findByRole("heading", { name: "Sent back to me" })).closest("section")!;
-    expect(within(sentBack).getByText("Report 1")).toBeTruthy();
-    expect(within(sentBack).queryByText("Report 2")).toBeNull();
+    expect(within(sentBack).getByText("RC1")).toBeTruthy();
+    expect(within(sentBack).queryByText("RC2")).toBeNull();
     const drafts = screen.getByRole("heading", { name: "My drafts" }).closest("section")!;
-    expect(within(drafts).getByText("Report 2")).toBeTruthy();
+    expect(within(drafts).getByText("RC2")).toBeTruthy();
   });
 
   it("keeps a sent-back record in Sent back after the doctor edits it", async () => {
@@ -125,7 +125,7 @@ describe("HomePage panels", () => {
     renderHome();
 
     const sentBack = (await screen.findByRole("heading", { name: "Sent back to me" })).closest("section")!;
-    expect(within(sentBack).getByText("Report 1")).toBeTruthy();
+    expect(within(sentBack).getByText("RC1")).toBeTruthy();
   });
 
   it("offers a doctor the ways to begin", async () => {
@@ -139,32 +139,37 @@ describe("HomePage panels", () => {
     expect(screen.queryByRole("link", { name: /Import patient/ })).toBeNull();
   });
 
-  it("offers Delete only on my drafts that never went to the admin, and asks before deleting", async () => {
-    const fetchSpy = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-    vi.stubGlobal("fetch", fetchSpy);
-    state.records = [record("1", "draft", "return"), record("2", "draft", "edit")];
+  it("shows and counts each patient once", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    state.records = [
+      record("1", "draft"),
+      { ...record("2", "draft"), reg_no: "RC1" },
+      { ...record("3", "approved"), reg_no: "RC1", template_key: "import_patient", conflict_count: 2 },
+    ];
 
     renderHome();
 
-    const sentBack = (await screen.findByRole("heading", { name: "Sent back to me" })).closest("section")!;
-    expect(within(sentBack).queryByRole("button", { name: "Delete" })).toBeNull();
-    const drafts = screen.getByRole("heading", { name: "My drafts" }).closest("section")!;
-    await userEvent.click(within(drafts).getByRole("button", { name: "Delete" }));
-    expect(fetchSpy).not.toHaveBeenCalled();
-    await userEvent.click(within(drafts).getByRole("button", { name: "Yes, delete" }));
-    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith("/api/records/2", expect.objectContaining({ method: "DELETE" })));
+    const drafts = (await screen.findByRole("heading", { name: "My drafts" })).closest("section")!;
+    const rows = within(drafts).getAllByRole("link");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].getAttribute("href")).toBe("/patients/RC1");
+    expect(rows[0].textContent).toContain("2 documents");
+    expect(rows[0].textContent).toContain("Baseline");
+    expect(rows[0].textContent).toContain("2 conflicts");
+    expect(screen.getByRole("link", { name: /Drafts\s*1/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Done\s*0/ })).toBeTruthy();
   });
 
-  it("shows the admin the records waiting for approval, oldest first", async () => {
+  it("shows the admin the patients waiting for approval, oldest first", async () => {
     vi.stubGlobal("fetch", vi.fn());
     state.me = ADMIN;
-    state.records = [record("3", "pending_admin"), record("1", "pending_admin"), record("2", "draft")];
+    state.records = [record("3", "pending_admin"), { ...record("3", "pending_admin"), id: "4" }, record("1", "pending_admin"), record("2", "draft")];
 
     renderHome();
 
     expect(await screen.findByRole("heading", { name: "Waiting for admin" })).toBeTruthy();
-    const titles = screen.getAllByText(/^Report /).map((el) => el.textContent);
-    expect(titles).toEqual(["Report 1", "Report 3"]);
+    const titles = screen.getAllByText(/^RC\d$/).map((el) => el.textContent);
+    expect(titles).toEqual(["RC1", "RC3"]);
     expect(screen.queryByRole("link", { name: /Upload documents/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /Bulk upload/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /Import patient/ })).toBeNull();

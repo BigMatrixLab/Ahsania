@@ -159,6 +159,8 @@ export interface PacsPull {
   unsupported: number;
   failed: number;
   record_ids: string[];
+  /** False when no real archive is connected. */
+  enabled?: boolean;
 }
 
 export interface RecordSummary {
@@ -182,7 +184,12 @@ export interface RecordSummary {
   conflict_count?: number;
   /** Sent to the admin at least once; such a record can no longer be deleted. */
   sent_to_admin: boolean;
+  /** What the reader took an uploaded document to be. */
+  document_kind?: string | null;
+  row_version?: number;
 }
+
+export type PatientAction = "submit" | "approve" | "return" | "reopen";
 
 export interface RecordDetail extends RecordSummary {
   values: Record<string, unknown>;

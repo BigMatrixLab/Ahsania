@@ -58,7 +58,7 @@ from, and nginx forwards that to the API. Only fill `VITE_API_BASE_URL` when the
 
 ## Scans from the PACS
 
-`CAPTURE_PACS=stub` is the default (made-up scans). For the real archive set `CAPTURE_PACS=http`, `CAPTURE_PACS_URL`
+`CAPTURE_PACS=off` is the default, and an older `stub` value also means off. For the real archive set `CAPTURE_PACS=http`, `CAPTURE_PACS_URL`
 and `CAPTURE_PACS_TOKEN` in `/etc/capture/capture.env` and restart `capture-api`. The contract is in `docs/pacs-api.md`.
 
 ## Reading prescriptions by API (the worker)

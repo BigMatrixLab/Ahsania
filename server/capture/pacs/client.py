@@ -1,6 +1,6 @@
 """The hospital's PACS (picture archive), seen through one small interface, like the hospital system (EMR) next door.
 
-`stub` is a made-up archive with synthetic scans, for building and demos. `http` talks to the real one through a small
+`off` (the default) brings in no scans. `http` talks to the real one through a small
 gateway that hospital IT or NSU puts in front of the PACS (contract: docs/pacs-api.md). The gateway hands over each
 image already rendered as a JPEG, so no DICOM header, and so no patient name, ever reaches this server.
 """
@@ -41,16 +41,15 @@ class Pacs(Protocol):
         ...
 
 
-def make_pacs(settings: Settings) -> Pacs:
-    if settings.pacs == "stub":
-        from capture.pacs.stub import StubPacs
-
-        return StubPacs()
+def make_pacs(settings: Settings) -> Pacs | None:
+    """Only a real archive feeds patients' charts. Older servers still say `stub`, which now means off."""
+    if settings.pacs in ("off", "stub"):
+        return None
     if settings.pacs == "http":
         from capture.pacs.http import HttpPacs
 
         return HttpPacs(settings.pacs_url, settings.pacs_token, settings.pacs_timeout_s)
-    raise ValueError(f"CAPTURE_PACS must be 'stub' or 'http', not {settings.pacs!r}")
+    raise ValueError(f"CAPTURE_PACS must be 'off' or 'http', not {settings.pacs!r}")
 
 
 DOWN_MESSAGE = "The scan archive (PACS) is not reachable. Scans can be added by photo instead."

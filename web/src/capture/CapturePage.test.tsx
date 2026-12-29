@@ -33,7 +33,7 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
   vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ close() {} })));
   vi.stubGlobal("fetch", vi.fn(async (url: string) =>
-    url === "/api/patients/RC7" ? reply({ reg_no: "RC7", record_count: 3, profile: { age_years: 58, sex: "male" }, records: [] }) : reply({ detail: "Patient not found" }, 404),
+    url === "/api/patients/RC7" ? reply({ reg_no: "RC7", record_count: 3, profile: { age_years: 58, sex: "male" }, records: [{ template_key: "patient_documents" }, { template_key: "patient_documents" }, { template_key: "import_patient" }] }) : reply({ detail: "Patient not found" }, 404),
   ));
 });
 afterEach(() => {
@@ -70,7 +70,7 @@ it("asks for the patient ID before any documents", async () => {
 it("shows who an existing patient is", async () => {
   open("/capture?patient=RC7");
   expect(await screen.findByText("Existing patient")).toBeTruthy();
-  expect(screen.getByText("58 years · male · 3 records")).toBeTruthy();
+  expect(screen.getByText("58 years · male · 2 documents")).toBeTruthy();
   expect(screen.getByText(/added to RC7's chart/)).toBeTruthy();
 });
 

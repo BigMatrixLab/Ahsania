@@ -97,7 +97,9 @@ def record_summary(record: Record, last_event: ReviewEvent | None, sent_to_admin
         ai_amber=ai_amber,
         ai_red=ai_red,
         conflict_count=len((record.extraction or {}).get("conflicts") or []) if record.status == "draft" else 0,
+        document_kind=(record.extraction or {}).get("kind"),
         sent_to_admin=sent_to_admin,
+        row_version=record.row_version,
     )
 
 
@@ -115,7 +117,6 @@ def record_detail(
         **summary.model_dump(),
         values=record.field_values,
         extraction=extraction_view(record),
-        row_version=record.row_version,
         files=[FileOut.model_validate(f) for f in record.files],
         events=[
             EventOut(

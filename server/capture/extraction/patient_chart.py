@@ -23,7 +23,7 @@ from capture.db.models import ExtractionStatus, Patient, Record, ReviewEvent, St
 from capture.extraction.assemble import conform
 from capture.formschema.model import BooleanField, DateField, EnumField, NumberField, TemplateDef
 from capture.formschema.store import get_active, template_def
-from capture.formschema.validate import document_date_of
+from capture.formschema.validate import document_date_of, parse_date
 
 log = logging.getLogger("capture.worker")
 
@@ -485,9 +485,11 @@ def _save_form(
     row = get_active(db, form_key)
     if row is None or not _has_clinical(tpl, incoming):
         return
-    record = db.scalar(
-        select(Record)
-        .where(Record.reg_no == document.reg_no, Record.template_id == row.id, Record.status != Status.DELETED)
+    mine = select(Record).where(Record.reg_no == document.reg_no, Record.template_id == row.id, Record.status != Status.DELETED)
+    visit = parse_date(incoming.get(tpl.document_date_key)) if form_key == "toxicity_outcome" and tpl.repeats else None
+    record = db.scalar(mine.where(Record.document_date == visit).order_by(Record.created_at.desc()).limit(1).with_for_update()) if visit else None
+    record = record or db.scalar(
+        mine
         .order_by(Record.created_at.desc())
         .limit(1)
         .with_for_update()
@@ -497,6 +499,8 @@ def _save_form(
             document.extraction = {**(document.extraction or {}), "chart_locked": True}
             return
         record = None
+    if visit and record is not None and record.document_date not in (None, visit) and (record.extraction or {}).get("from_documents"):
+        record = None  # each dated follow-up visit keeps its own update
     date_key = tpl.document_date_key
     if record is None:
         db.execute(pg_insert(Patient).values(reg_no=document.reg_no).on_conflict_do_nothing())

@@ -6,10 +6,11 @@ Safe to repeat: a study is brought in once, however often the patient is opened.
 deleted is not brought back. Only rendered JPEG images come in, so no DICOM header (and no patient name) is stored.
 """
 
+import shutil
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -21,7 +22,8 @@ from capture.formschema.store import get_active, template_def
 from capture.formschema.validate import document_date_of, parse_date
 from capture.jpeg import check_jpeg
 from capture.pacs.client import Pacs, PacsStudy, PacsUnavailable
-from capture.storage import save_page
+from capture.records.service import sent_to_admin
+from capture.storage import resolve_in_storage, save_page
 
 CT_MRI, XRAY = "ct_mri_film_photo", "xray_film_photo"
 SOURCE = "PACS image"  # the capture_source answer for an image that was never photographed
@@ -127,3 +129,22 @@ def _bring_in(db: Session, settings: Settings, user: User, pacs: Pacs, reg_no: s
     db.add(ReviewEvent(record_id=record.id, actor_id=user.id, action="import", comment=f"From PACS: {study.modality.upper()} study of {study_date.isoformat()}"))
     db.flush()
     return record
+
+
+def remove_made_up_scans(sessions, settings: Settings) -> int:
+    """Delete scans the stand-in archive once brought in, unless they ever went to the admin. Returns how many."""
+    with sessions.begin() as db:
+        imported = select(ReviewEvent.record_id).where(ReviewEvent.action == "import", ReviewEvent.comment.startswith("From PACS"))
+        drafts = db.scalars(select(Record).where(Record.status == Status.DRAFT, Record.id.in_(imported)).with_for_update()).all()
+        fake = [r for r in drafts if r.client_upload_id in {upload_id_for(r.reg_no, f"{r.reg_no}.{n}") for n in (1, 2)}]
+        sent = sent_to_admin(db, [r.id for r in fake])
+        gone = [r for r in fake if r.id not in sent]
+        for record in gone:
+            db.execute(delete(RecordFile).where(RecordFile.record_id == record.id))
+            record.status = Status.DELETED
+            record.row_version += 1
+            db.add(ReviewEvent(record_id=record.id, actor_id=None, action="delete", comment="made-up scan from the stand-in PACS"))
+        ids = [r.id for r in gone]
+    for record_id in ids:
+        shutil.rmtree(resolve_in_storage(settings.storage_dir, f"records/{record_id}"), ignore_errors=True)
+    return len(ids)

@@ -28,6 +28,8 @@ class PageForm:
     page: int
     form: dict[str, Any]
     unclear: frozenset[str] = frozenset()
+    kind: Any = None  # as the model said it
+    continues: Any = None  # whether this page goes on from the one before
 
 
 @dataclass

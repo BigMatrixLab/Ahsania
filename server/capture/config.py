@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     hospital_token: str = ""  # bearer token the hospital gave us, for "http"
     hospital_timeout_s: float = 10
     hospital_stub_file: Path | None = None  # None: <storage_dir>/hospital-stub.json
-    pacs: str = "stub"  # where scans come from: "stub" (made-up studies) or "http" (the real PACS gateway, docs/pacs-api.md)
+    pacs: str = "off"  # where scans come from: "off", or "http" (the real PACS gateway, docs/pacs-api.md). "stub" is treated as off
     pacs_url: str = ""  # the PACS gateway's base address, for "http"
     pacs_token: str = ""  # bearer token for the gateway, for "http"
     pacs_timeout_s: float = 30

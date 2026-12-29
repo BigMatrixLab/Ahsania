@@ -46,6 +46,8 @@ class VlmAnswer:
     warnings: list[dict[str, Any]] = field(default_factory=list)
     # Page text kept only for the chart fill that follows this read. Never stored.
     page_text: str = ""
+    # What kind of document this is, from capture.extraction.split.KINDS.
+    kind: str | None = None
 
 
 class VisionModel(Protocol):

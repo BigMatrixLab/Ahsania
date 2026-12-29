@@ -91,7 +91,8 @@ it("starts an empty form from the first typed answer and keeps the same input", 
   expect(posts).toHaveLength(0);
   const input = screen.getByLabelText("Notes");
   await userEvent.type(input, "seen");
-  await screen.findByRole("link", { name: /Open record/ }, { timeout: 4000 });
+  await screen.findByText("Draft", {}, { timeout: 4000 });
+  expect(screen.queryByRole("link", { name: /Open record/ })).toBeNull();
   await waitFor(() => expect(saved?.values).toEqual({ visit_date: "2026-12-01", notes: "seen" }));
   expect(posts).toHaveLength(1);
   expect(screen.getByLabelText("Notes")).toBe(input);

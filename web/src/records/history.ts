@@ -32,6 +32,11 @@ export function historyLines(events: EventOut[], uploadText = LABEL.upload): His
       continue;
     }
     const paths = (event.field_changes ?? []).map((change) => change.path);
+    if (paths.length === 0 && event.comment) {
+      run = null;
+      lines.push({ id: event.id, at: event.created_at, actor: event.actor_name, text: event.comment, comment: null });
+      continue;
+    }
     if (run && run.line.actor === event.actor_name) {
       paths.forEach((path) => run!.paths.add(path));
       run.line.at = event.created_at;

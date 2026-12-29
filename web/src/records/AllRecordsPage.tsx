@@ -1,6 +1,7 @@
 import { useSearchParams } from "react-router";
 import { useRecords } from "../api/hooks";
 import type { Status } from "../api/types";
+import { groupPatients, plural } from "../review/group";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
 import { ListSkeleton } from "../ui/Skeleton";
@@ -11,14 +12,15 @@ export default function AllRecordsPage() {
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "";
   const mine = params.get("mine") === "1";
-  const records = useRecords({ status: status || undefined, mine });
+  const records = useRecords({ mine }, true, true);
+  const patients = groupPatients(records.data ?? []).filter((p) => !status || p.status === status);
   const pick = (value: string) => setParams({ ...(value ? { status: value } : {}), ...(mine ? { mine: "1" } : {}) });
   const options: { value: string; label: string }[] = [{ value: "", label: "All" }, ...(Object.keys(STATUS_LABEL) as Status[]).map((s) => ({ value: s, label: STATUS_LABEL[s] }))];
 
   return (
     <section>
-      <PageHeader title={mine ? "My records" : "All records"} subtitle={records.data ? `${records.data.length} ${records.data.length === 1 ? "record" : "records"}${status ? ` · ${STATUS_LABEL[status as Status]?.toLowerCase() ?? status}` : ""}` : undefined} />
-      <div role="group" aria-label="Show records that are" className="-mx-3 mb-3 flex gap-px overflow-x-auto px-3 md:mx-0 md:px-0">
+      <PageHeader title={mine ? "My records" : "All records"} subtitle={records.data ? `${plural(patients.length, "patient")}${status ? ` · ${STATUS_LABEL[status as Status]?.toLowerCase() ?? status}` : ""}` : undefined} />
+      <div role="group" aria-label="Show patients that are" className="-mx-3 mb-3 flex gap-px overflow-x-auto px-3 md:mx-0 md:px-0">
         <div className="inline-flex overflow-hidden rounded border border-ink-300 bg-white">
           {options.map((o) => {
             const selected = o.value === status;
@@ -41,7 +43,7 @@ export default function AllRecordsPage() {
       ) : records.isError ? (
         <Notice tone="error">{records.error.message}</Notice>
       ) : (
-        <RecordList records={records.data} empty={status ? "No records with this status." : "No records yet."} />
+        <RecordList patients={patients} empty={status ? "No patients with this status." : "No patients yet."} />
       )}
     </section>
   );

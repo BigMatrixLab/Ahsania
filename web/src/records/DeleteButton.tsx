@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import { dangerButton, quietButton } from "../ui/styles";
 
 /** Delete a capture after an on-screen "are you sure" (no browser dialog: the Android app may not show one). */
-export function DeleteButton({ recordId, onDeleted }: { recordId: string; onDeleted?: () => void }) {
+export function DeleteButton({ recordId, onDeleted, what = "capture" }: { recordId: string; onDeleted?: () => void; what?: string }) {
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -15,10 +15,10 @@ export function DeleteButton({ recordId, onDeleted }: { recordId: string; onDele
     setError(null);
     try {
       await api<void>(`/records/${recordId}`, { method: "DELETE" });
+      onDeleted?.();
       queryClient.removeQueries({ queryKey: ["record", recordId] });
       void queryClient.invalidateQueries({ queryKey: ["records"] });
       void queryClient.invalidateQueries({ queryKey: ["patients"] });
-      onDeleted?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Delete failed");
       setBusy(false);
@@ -27,14 +27,14 @@ export function DeleteButton({ recordId, onDeleted }: { recordId: string; onDele
 
   if (!asking) {
     return (
-      <button type="button" onClick={() => setAsking(true)} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 active:bg-red-100">
+      <button type="button" onClick={() => setAsking(true)} className={`inline-flex items-center gap-1.5 font-semibold text-red-700 transition-colors hover:bg-red-50 active:bg-red-100 ${what === "capture" ? "min-h-11 rounded-lg px-3 py-1.5 text-sm" : "min-h-8 rounded bg-white px-2.5 text-xs"}`}>
         Delete
       </button>
     );
   }
   return (
     <span className="flex flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-1.5 text-sm">
-      <span className="font-medium text-red-800">Delete this capture?</span>
+      <span className="font-medium text-red-800">Delete this {what}?</span>
       <button type="button" disabled={busy} onClick={() => void remove()} className={dangerButton}>
         Yes, delete
       </button>

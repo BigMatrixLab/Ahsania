@@ -8,8 +8,8 @@ import { PageHeader } from "../ui/PageHeader";
 import { ListSkeleton } from "../ui/Skeleton";
 import { StatusBadge } from "../ui/StatusBadge";
 import { listSurface, primaryButton } from "../ui/styles";
-import { ageLabel } from "../ui/time";
-import { conflictLabel, groupPatients } from "./group";
+import { ageLabel, dateLabel } from "../ui/time";
+import { conflictLabel, documentName, groupPatients, patientLink } from "./group";
 
 /** After an upload, and whenever a doctor comes back: every patient, what the AI is still reading, and what was uploaded before. */
 export default function ReviewInboxPage() {
@@ -54,7 +54,7 @@ export default function ReviewInboxPage() {
             const focused = Boolean(focus && group.records.some((record) => record.id === focus));
             return (
               <li key={group.regNo} className={focused ? "bg-brand-50/70" : undefined}>
-                <Link to={`/review/${encodeURIComponent(group.regNo)}${focus && focused ? `?doc=${focus}` : ""}`} className="block px-3.5 py-3 hover:bg-brand-50/50">
+                <Link to={`${patientLink(group.regNo)}${focus && focused ? `?doc=${focus}` : ""}`} state={{ back: { to: "/review", label: "All uploads" } }} className="block px-3.5 py-3 hover:bg-brand-50/50">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold tabular-nums text-brand-800">{group.regNo}</span>
                     {group.processing > 0 && (
@@ -74,9 +74,9 @@ export default function ReviewInboxPage() {
                   <ul className="mt-2 space-y-1">
                     {group.documents.map((record) => (
                       <li key={record.id} className="flex flex-wrap items-center gap-2 text-sm text-ink-800">
-                        <span className="min-w-0 truncate">{record.template_title}</span>
+                        <span className="min-w-0 truncate">{documentName(record)}</span>
                         <StatusBadge status={record.status} />
-                        {record.document_date && <span className="text-xs tabular-nums text-ink-600">{record.document_date}</span>}
+                        {record.document_date && <span className="text-xs tabular-nums text-ink-600">{dateLabel(record.document_date)}</span>}
                         {record.status === "processing" && <span className="text-xs text-ink-600">Reading the pages…</span>}
                       </li>
                     ))}

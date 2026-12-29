@@ -109,6 +109,6 @@ soon as it opens, even when the doctor then chooses "I'll fill it myself"; `CAPT
 ### Scans from the PACS
 
 Opening a patient asks the scan archive for that patient's CT, MRI and chest X-ray studies and keeps them as draft
-records (`POST /api/patients/{rc}/pacs-pull`, repeat-safe). `CAPTURE_PACS=stub` (default) serves made-up scans. See
+records (`POST /api/patients/{rc}/pacs-pull`, repeat-safe). `CAPTURE_PACS=off` (default, and what `stub` now means) brings in none. See
 `docs/pacs-api.md` for the gateway contract; `python -m capture.pacs.dummy_app` runs a dummy gateway to try the
 `CAPTURE_PACS=http` path.

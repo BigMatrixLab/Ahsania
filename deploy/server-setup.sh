@@ -43,8 +43,8 @@ CAPTURE_COOKIE_SECURE=true
 CAPTURE_EXTRACTION_ENABLED=false
 # The stand-in hospital until AMCGH IT gives the real API (then: http, URL and token).
 CAPTURE_HOSPITAL=stub
-# Scans: made-up ones until the PACS gateway exists (then: http, URL and token; docs/pacs-api.md).
-CAPTURE_PACS=stub
+# Scans: off until the PACS gateway exists (then: http, URL and token; docs/pacs-api.md).
+CAPTURE_PACS=off
 UV_PYTHON_PREFERENCE=only-system
 UV_CACHE_DIR=$APP_DIR/.uv-cache
 EOF

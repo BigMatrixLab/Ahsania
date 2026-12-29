@@ -7,10 +7,9 @@ import CapturePage from "./capture/CapturePage";
 import HomePage from "./home/HomePage";
 import { Layout } from "./layout/Layout";
 import ImportPatientPage from "./patients/ImportPatientPage";
-import PatientPage from "./patients/PatientPage";
 import PatientsPage from "./patients/PatientsPage";
 import AllRecordsPage from "./records/AllRecordsPage";
-import RecordPage from "./records/RecordPage";
+import { RecordRedirect, ReviewRedirect } from "./review/Redirects";
 import ReviewDeskPage from "./review/ReviewDeskPage";
 import ReviewInboxPage from "./review/ReviewInboxPage";
 
@@ -41,11 +40,11 @@ function AuthedRoutes() {
       <Route path="import-patient" element={<ImportPatientPage />} />
       <Route path="new-patient" element={<Navigate to="/import-patient" replace />} />
       <Route path="patients" element={<PatientsPage />} />
-      <Route path="patients/:regNo" element={<PatientPage />} />
-      <Route path="records/:id" element={<RecordPage />} />
+      <Route path="patients/:regNo" element={<ReviewDeskPage />} />
+      <Route path="records/:id" element={<RecordRedirect />} />
       <Route path="records" element={<AllRecordsPage />} />
       <Route path="review" element={<ReviewInboxPage />} />
-      <Route path="review/:regNo" element={<ReviewDeskPage />} />
+      <Route path="review/:regNo" element={<ReviewRedirect />} />
       <Route path="accounts" element={<AccountsPage />} />
       <Route path="*" element={<EmptyState title="Page not found">This page does not exist. Use the menu to go back to your work.</EmptyState>} />
     </Routes>

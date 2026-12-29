@@ -106,7 +106,7 @@ export function PhotosStep({ docs, onChange, disabled, onBusy }: Props) {
       >
         <FileUp aria-hidden="true" className="mx-auto size-7 text-brand-700" />
         <p className="mt-2 font-medium text-ink-900">Add prescriptions and imaging reports together</p>
-        <p className="mt-1 text-sm text-ink-700">Drop one or many photos and PDFs here. Each file is read as its own document, up to {MAX_PAGES} pages.</p>
+        <p className="mt-1 text-sm text-ink-700">Drop one or many photos and PDFs here. A PDF holding several visits is split into separate documents. Up to {MAX_PAGES} pages per file.</p>
         <div className="mt-4 grid gap-2 sm:flex sm:flex-wrap sm:justify-center">
           <button type="button" disabled={locked || (full && !camera)} onClick={() => cameraRef.current?.click()} className={secondaryButton}>
             <Camera aria-hidden="true" className="size-5" />

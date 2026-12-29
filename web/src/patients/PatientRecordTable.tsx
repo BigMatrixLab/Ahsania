@@ -1,18 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CloudOff, ExternalLink, Loader2, Lock, Pencil, Plus, Search } from "lucide-react";
+import { Check, CloudOff, Loader2, Lock, Pencil, Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, json } from "../api/client";
 import { useRecord, useTemplates } from "../api/hooks";
 import type { ChartConflict, FieldDef, PatientDetail, RecordDetail, RecordSummary, TemplateOut } from "../api/types";
 import { useCurrentUser } from "../auth/RequireAuth";
+import { DeleteButton } from "../records/DeleteButton";
 import { humanize, isEmptyValue, sameValues, setIn } from "../records/fieldPaths";
 import { NumberInput } from "../records/FormRenderer";
 import { hospitalNote, withDerived } from "../records/hospital";
-import { canEdit } from "../records/permissions";
+import { canDelete, canEdit } from "../records/permissions";
 import { useAutosave } from "../records/useAutosave";
 import { aiChartFields, rebase } from "../review/aiFields";
-import { conflictCount, conflictLabel } from "../review/group";
+import { revealField, useDesk, useSaver } from "../review/desk";
+import { conflictCount, conflictLabel, patientLink } from "../review/group";
 import { newId } from "../storage/id";
 import { Notice } from "../ui/Notice";
 import { ListSkeleton } from "../ui/Skeleton";
@@ -152,7 +154,7 @@ function ConflictChoice({ field, conflict, conflicts }: { field: FieldDef; confl
               Show document
             </button>
           ) : (
-            <Link to={`/review/${encodeURIComponent(sources.regNo)}?doc=${conflict.record_id}`} className={`${link} ml-1`}>
+            <Link to={`${patientLink(sources.regNo)}?doc=${conflict.record_id}`} className={`${link} ml-1`}>
               Show document
             </Link>
           ))}
@@ -193,6 +195,7 @@ function VariableRows({
   conflicts?: Conflicts;
 }) {
   const span = markAi ? 2 : 3;
+  const showRequired = Boolean(useDesk()?.showRequired);
   const flat = useMemo(() => fields.filter((f) => f.type !== "group"), [fields]);
   const sections = useMemo(() => {
     const list: { name: string; fields: FieldDef[] }[] = [];
@@ -282,7 +285,7 @@ function VariableRows({
           const changed = markAi && !stillBlank && Boolean(edited?.has(field.key));
           const clash = conflicts?.byField.get(field.key);
           return (
-            <tr key={field.key} className={`group/row border-b border-ink-100 ${clash ? "bg-amber-50" : `focus-within:bg-brand-50/60 hover:bg-brand-50/30 ${aiFilled ? "bg-emerald-50" : stillBlank || changed ? "bg-white" : applicable ? "" : "bg-ink-50/70"}`}`}>
+            <tr key={field.key} data-field={field.key} className={`group/row border-b border-ink-100 ${clash ? "bg-amber-50" : `focus-within:bg-brand-50/60 hover:bg-brand-50/30 ${aiFilled ? "bg-emerald-50" : stillBlank || changed ? "bg-white" : applicable ? "" : "bg-ink-50/70"}`}`}>
               <th scope="row" className={`${markAi ? "w-[42%]" : "w-[32%]"} border-b border-ink-100 px-3 py-1 text-left align-middle text-[0.8125rem] font-medium text-ink-800`}>
                 {labelOf(field)}
                 {field.required && (
@@ -311,6 +314,7 @@ function VariableRows({
                 {note?.kind === "from" && <span className="mx-2 mb-1 inline-block rounded border border-cyan-200 bg-cyan-50 px-1.5 py-px text-[0.6875rem] font-semibold text-cyan-900">From hospital</span>}
                 {note && note.kind !== "from" && <p className="mx-2 mb-1 text-xs text-amber-800">{note.text}</p>}
                 {error && error !== "required" && <p className="mx-2 mb-1 text-xs font-medium text-red-700">{error}</p>}
+                {error === "required" && showRequired && editable && isEmptyValue(values[field.key]) && <p className="mx-2 mb-1 text-xs font-medium text-red-700">Needed before sending</p>}
               </td>
               {!markAi && <td className="border-b border-l border-ink-100 px-3 py-1 align-middle text-xs leading-snug text-ink-500">{describe(field, flat)}</td>}
             </tr>
@@ -357,6 +361,7 @@ function LiveRows({ record: r, filter, onlyBlank, markAi, section, sources, onCr
   const [problem, setProblem] = useState<string | null>(null);
   const [uploadId] = useState(newId);
   const [settling, setSettling] = useState(false);
+  const desk = useDesk();
 
   const latest = useRef(r);
   if (r.id && r.row_version >= latest.current.row_version) latest.current = r;
@@ -403,6 +408,7 @@ function LiveRows({ record: r, filter, onlyBlank, markAi, section, sources, onCr
         }
         adopt(created, {});
         createdId = created.id;
+        desk?.savers.own.set(created.id, created.row_version);
         queryClient.setQueryData(["record", created.id], created);
       }
       const patch = () => api<RecordDetail>(`/records/${latest.current.id}/values`, { method: "PATCH", body: json({ row_version: latest.current.row_version, values: onScreen.current }) });
@@ -417,6 +423,7 @@ function LiveRows({ record: r, filter, onlyBlank, markAi, section, sources, onCr
       }
       ownVersion.current = updated.row_version;
       latest.current = updated;
+      desk?.savers.own.set(updated.id, updated.row_version);
       setProblem(null);
       queryClient.setQueryData(["record", updated.id], updated);
       void queryClient.invalidateQueries({ queryKey: ["records"] });
@@ -430,13 +437,24 @@ function LiveRows({ record: r, filter, onlyBlank, markAi, section, sources, onCr
     }
   }
 
-  const { state } = useAutosave({ isDirty, save: saveNow, enabled: editable && !conflict, watch: values });
+  const { state, flush } = useAutosave({ isDirty, save: saveNow, enabled: editable && !conflict, watch: values });
+  const saver = useSaver(async () => !editable || (!conflict && !settling && (await flush()) && (await flush())));
 
   const finalSave = useRef(() => {});
   finalSave.current = () => {
-    if (editable && !conflict && isDirty()) void saveNow();
+    if (editable && !conflict && isDirty() && !saver.gone(latest.current.id)) saver.leave(desk ? flush() : saveNow());
   };
   useEffect(() => () => finalSave.current(), []);
+
+  const target = desk?.target;
+  const setSection = section[1];
+  useEffect(() => {
+    if (!desk || !target?.path || target.recordId !== r.id || !desk.savers.take(target)) return;
+    const field = r.template.definition.fields.find((f) => f.key === target.path);
+    if (field) setSection(field.section ?? "General");
+    revealField(target.path);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, r.id]);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (isDirty()) event.preventDefault();
@@ -458,6 +476,7 @@ function LiveRows({ record: r, filter, onlyBlank, markAi, section, sources, onCr
       ownVersion.current = updated.row_version;
       setSynced(updated);
       setValues(merged);
+      saver.saved(updated);
       queryClient.setQueryData(["record", updated.id], updated);
       void queryClient.invalidateQueries({ queryKey: ["records"] });
       void queryClient.invalidateQueries({ queryKey: ["patients"] });
@@ -591,13 +610,23 @@ const when = (r: RecordSummary) => r.document_date ?? r.created_at.slice(0, 10);
 /** One form of the patient's record: toolbar + variables. A form with no record yet lists them blank. */
 function FormPanel({ meta, template, records, regNo, canCreate, filter, onlyBlank, markAi, sources }: { sources: Sources; meta: (typeof FORMS)[number]; template: TemplateOut; records: RecordSummary[]; regNo: string; canCreate: boolean; filter: string; onlyBlank: boolean; markAi: boolean }) {
   const queryClient = useQueryClient();
+  const me = useCurrentUser();
+  const desk = useDesk();
+  const target = desk?.target?.formKey === template.key ? desk.target : null;
   const sorted = useMemo(() => [...records].sort((a, b) => when(a).localeCompare(when(b)) || a.created_at.localeCompare(b.created_at)), [records]);
   // Open on the update that has conflicts to settle.
-  const [picked, setPicked] = useState<string | null>(() => (markAi ? (records.find((r) => r.conflict_count)?.id ?? null) : null));
+  const [picked, setPicked] = useState<string | null>(() => target?.recordId ?? (markAi ? (records.find((r) => r.conflict_count)?.id ?? null) : null));
+  const [followed, setFollowed] = useState(target?.n);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const section = useState<string | null>(null);
-  const [blank] = useState(() => (markAi && canCreate && records.length === 0 ? unsavedForm(regNo, template) : null));
+  const [blank, setBlank] = useState(() => (markAi && canCreate && records.length === 0 ? unsavedForm(regNo, template) : null));
+  const [round, setRound] = useState(0);
+  if (target && target.n !== followed) {
+    setFollowed(target.n);
+    // The editor that started this form stays mounted; only another update needs picking.
+    if (!(blank && records.length === 1)) setPicked(target.recordId);
+  }
   const current = sorted.find((r) => r.id === picked) ?? sorted.at(-1);
   const repeats = Boolean(template.definition.repeats);
   const rows: RowsProps = { filter, onlyBlank, markAi, section, sources };
@@ -636,12 +665,19 @@ function FormPanel({ meta, template, records, regNo, canCreate, filter, onlyBlan
           </label>
         )}
         {!markAi && <span className="hidden text-xs text-white/55 xl:inline">{meta.note}</span>}
-        <span className="ml-auto flex items-center gap-2">
-          {current && (
-            <Link to={`/records/${current.id}`} className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-white/85 hover:bg-white/10">
-              <ExternalLink aria-hidden="true" className="size-3.5" />
-              Open record
-            </Link>
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          {desk && current && canDelete(me, current) && (
+            <DeleteButton
+              key={current.id}
+              recordId={current.id}
+              what="form"
+              onDeleted={() => {
+                desk.onDeleted(current.id);
+                setPicked(null);
+                setRound((n) => n + 1);
+                setBlank(markAi && canCreate && sorted.length === 1 ? unsavedForm(regNo, template) : null);
+              }}
+            />
           )}
           {canCreate && (sorted.length === 0 ? !blank : repeats) && (
             <button type="button" disabled={busy} onClick={() => void start()} className="inline-flex min-h-8 items-center gap-1 rounded border border-white/30 bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/20 disabled:opacity-50">
@@ -673,7 +709,7 @@ function FormPanel({ meta, template, records, regNo, canCreate, filter, onlyBlan
           </tr>
         </thead>
         {blank && !picked ? (
-          <NewFormRows blank={blank} recordId={current?.id ?? null} {...rows} />
+          <NewFormRows key={round} blank={blank} recordId={current?.id ?? null} {...rows} />
         ) : current ? (
           <RecordRows recordId={current.id} {...rows} />
         ) : (
@@ -703,7 +739,15 @@ export function PatientRecordTable({ patient, markAi = false, onShowDocument }: 
     () => FORMS.filter((meta) => (templates.data ?? []).some((t) => t.key === meta.key)),
     [templates.data],
   );
-  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const target = useDesk()?.target ?? null;
+  const [activeKey, setActiveKey] = useState<string | null>(target?.formKey ?? null);
+  const [followed, setFollowed] = useState(target?.n);
+  if (target && target.n !== followed) {
+    setFollowed(target.n);
+    setActiveKey(target.formKey);
+    setFilter("");
+    setOnlyBlank(false);
+  }
   const selectedKey = activeKey && available.some((f) => f.key === activeKey) ? activeKey : available[0]?.key ?? null;
 
   if (templates.isPending) return <ListSkeleton rows={6} />;

@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { PatientDetail } from "../api/types";
+import { CHART_FORMS, plural } from "../review/group";
 import { Notice } from "../ui/Notice";
 import { inputClass } from "../ui/styles";
 
@@ -28,7 +29,7 @@ function describe(patient: PatientDetail): string {
   return [
     profile.age_years != null ? `${String(profile.age_years)} years` : null,
     profile.sex ? String(profile.sex) : null,
-    `${patient.record_count} ${patient.record_count === 1 ? "record" : "records"}`,
+    plural(patient.records.filter((r) => !CHART_FORMS.has(r.template_key)).length, "document"),
   ]
     .filter(Boolean)
     .join(" · ");

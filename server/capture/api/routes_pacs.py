@@ -6,7 +6,7 @@ from capture.api.schemas import PacsPullOut, normalize_reg_no
 from capture.config import Settings
 from capture.db.models import Role, User
 from capture.pacs.client import DOWN_MESSAGE, PacsUnavailable
-from capture.records.pacs_import import pull_from_pacs
+from capture.records.pacs_import import PullResult, pull_from_pacs
 
 router = APIRouter(tags=["pacs"])
 
@@ -25,12 +25,13 @@ def pacs_pull(
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from None
     try:
-        result = pull_from_pacs(db, settings, user, pacs, rc)
+        result = pull_from_pacs(db, settings, user, pacs, rc) if pacs is not None else PullResult()
     except PacsUnavailable:
         db.rollback()
         raise HTTPException(status_code=503, detail=DOWN_MESSAGE) from None
     db.commit()
     return PacsPullOut(
+        enabled=pacs is not None,
         studies_at_pacs=result.studies_at_pacs,
         added=len(result.added),
         already_here=result.already_here,

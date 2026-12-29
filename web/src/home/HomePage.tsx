@@ -1,9 +1,11 @@
 import { CornerUpLeft, FileSearch, FileText, FileUp, Inbox, type LucideIcon } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { useRecords } from "../api/hooks";
+import type { Status } from "../api/types";
 import { useCurrentUser } from "../auth/RequireAuth";
 import { useOutbox } from "../outbox/OutboxContext";
 import { RecordList } from "../records/RecordList";
+import { groupPatients } from "../review/group";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
@@ -50,24 +52,25 @@ function ActionCard({ to, icon: Icon, title, text, primary = false }: { to: stri
 
 function DoctorHome({ name }: { name: string }) {
   const outbox = useOutbox();
-  const drafts = useRecords({ status: "draft", mine: true });
-  const reading = useRecords({ status: "processing", mine: true });
-  const waitingForAdmin = useRecords({ status: "pending_admin", mine: true });
-  const approved = useRecords({ status: "approved", mine: true });
+  const records = useRecords({ mine: true }, true, true);
+  const patients = groupPatients(records.data ?? []);
+  const at = (status: Status) => patients.filter((p) => p.status === status);
+  const count = (status: Status) => (records.data ? at(status).length : undefined);
+  const reading = at("processing");
   const waiting = outbox.items.filter((item) => !item.failed);
   const refused = outbox.items.filter((item) => item.failed);
-  const sentBack = (drafts.data ?? []).filter((r) => r.sent_to_admin);
-  const otherDrafts = (drafts.data ?? []).filter((r) => !r.sent_to_admin);
+  const sentBack = at("draft").filter((p) => p.sentBack);
+  const otherDrafts = at("draft").filter((p) => !p.sentBack);
 
   return (
     <>
       <PageHeader title={`${greeting()}, ${name}`} subtitle="Your worklist: start a capture, or pick up where you left off." />
 
       <nav aria-label="My records" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <CountTile to="/records?status=draft&mine=1" label="Drafts" count={drafts.data?.length} accent="border-t-blue-500" />
-        <CountTile to="/records?status=processing&mine=1" label="Being read" count={reading.data?.length} accent="border-t-ink-400" />
-        <CountTile to="/records?status=pending_admin&mine=1" label="With admin" count={waitingForAdmin.data?.length} accent="border-t-violet-500" />
-        <CountTile to="/records?status=approved&mine=1" label="Done" count={approved.data?.length} accent="border-t-emerald-500" />
+        <CountTile to="/records?status=draft&mine=1" label="Drafts" count={count("draft")} accent="border-t-blue-500" />
+        <CountTile to="/records?status=processing&mine=1" label="Being read" count={count("processing")} accent="border-t-ink-400" />
+        <CountTile to="/records?status=pending_admin&mine=1" label="With admin" count={count("pending_admin")} accent="border-t-violet-500" />
+        <CountTile to="/records?status=approved&mine=1" label="Done" count={count("approved")} accent="border-t-emerald-500" />
       </nav>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
@@ -97,16 +100,16 @@ function DoctorHome({ name }: { name: string }) {
           )}
           {sentBack.length > 0 && (
             <Panel title="Sent back to me" icon={CornerUpLeft} tone="text-amber-800" count={sentBack.length} flush>
-              <RecordList records={sentBack} empty="" />
+              <RecordList patients={sentBack} empty="" />
             </Panel>
           )}
-          {(reading.data?.length ?? 0) > 0 && (
-            <Panel title="Being read" icon={FileSearch} count={reading.data?.length} flush>
-              <RecordList records={reading.data ?? []} empty="" />
+          {reading.length > 0 && (
+            <Panel title="Being read" icon={FileSearch} count={reading.length} flush>
+              <RecordList patients={reading} empty="" />
             </Panel>
           )}
           <Panel title="My drafts" icon={FileText} count={otherDrafts.length} flush>
-            {drafts.isPending ? <ListSkeleton rows={2} /> : <RecordList records={otherDrafts} empty="No drafts. Start by uploading documents." />}
+            {records.isPending ? <ListSkeleton rows={2} /> : <RecordList patients={otherDrafts} empty="No drafts. Start by uploading documents." />}
           </Panel>
         </div>
 
@@ -125,8 +128,8 @@ function DoctorHome({ name }: { name: string }) {
 
 function AdminHome() {
   const queue = useRecords({ status: "pending_admin" });
-  const oldestFirst = [...(queue.data ?? [])].sort((a, b) => a.updated_at.localeCompare(b.updated_at));
-  const count = queue.data?.length;
+  const oldestFirst = groupPatients(queue.data ?? []).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+  const count = oldestFirst.length;
   return (
     <section>
       <PageHeader
@@ -139,9 +142,9 @@ function AdminHome() {
             </span>
           ) : undefined
         }
-        subtitle="Review queue, oldest first. Open a record to check the values, then approve it or send it back."
+        subtitle="Review queue, oldest first. Open a patient to check the values, then approve or send back."
       />
-      {queue.isPending ? <ListSkeleton /> : <RecordList records={oldestFirst} empty="Nothing is waiting. Records appear here when a doctor sends them." />}
+      {queue.isPending ? <ListSkeleton /> : <RecordList patients={oldestFirst} empty="Nothing is waiting. Patients appear here when a doctor sends them." />}
     </section>
   );
 }

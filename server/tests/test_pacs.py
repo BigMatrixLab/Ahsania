@@ -4,11 +4,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from capture.jpeg import check_jpeg
-from capture.pacs.client import PacsImage, PacsStudy, PacsUnavailable
+from capture.pacs.client import PacsImage, PacsStudy, PacsUnavailable, make_pacs
 from capture.pacs.dummy_app import create_dummy_pacs_app
 from capture.pacs.http import HttpPacs
 from capture.pacs.stub import StubPacs, studies_for
-from capture.records.pacs_import import SOURCE, form_for, upload_id_for
+from capture.records.pacs_import import SOURCE, form_for, remove_made_up_scans, upload_id_for
 
 WITH_SCANS = "RC500001"  # a CT and a later chest X-ray
 WITHOUT = "RC500005"  # the archive has nothing for this one
@@ -69,6 +69,37 @@ def test_a_gateway_off_the_agreed_shape_is_reported():
     http = HttpPacs("http://pacs.test", "t", 5, client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[{"nope": 1}])), base_url="http://pacs.test"))
     with pytest.raises(PacsUnavailable, match="agreed shape"):
         http.list_studies(WITH_SCANS)
+
+
+@pytest.fixture(autouse=True)
+def archive(request):
+    if "team" in request.fixturenames:
+        request.getfixturevalue("app").state.pacs = StubPacs()  # stands in for a real archive
+
+
+def test_only_a_real_archive_is_connected(team, app, settings):
+    assert settings.pacs == "off"
+    for value in ("off", "stub"):
+        assert make_pacs(settings.model_copy(update={"pacs": value})) is None
+    app.state.pacs = None
+    body = pull(team.doctor).json()
+    assert body["enabled"] is False and body["added"] == 0
+    assert team.doctor.get("/api/patients").json() == []
+
+
+def test_unsent_made_up_scans_are_removed_at_startup(team, app, db, settings, upload):
+    pull(team.doctor)
+    ct, xray = team.doctor.get(f"/api/patients/{WITH_SCANS}").json()["records"]
+    sent = team.doctor.get(f"/api/records/{ct['id']}").json()
+    assert team.doctor.post(f"/api/records/{ct['id']}/transition", json={"action": "submit", "row_version": sent["row_version"]}).status_code == 200
+    real = upload(team.doctor, template_key="ct_mri_film_photo", reg_no=WITH_SCANS).json()
+    app.state.pacs = None
+    with TestClient(app):
+        pass
+    left = {r["id"] for r in team.doctor.get(f"/api/patients/{WITH_SCANS}").json()["records"]}
+    assert left == {ct["id"], real["id"]}
+    assert not (settings.storage_dir / "records" / xray["id"]).exists()
+    assert remove_made_up_scans(db, settings) == 0
 
 
 def pull(client, rc=WITH_SCANS):

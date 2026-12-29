@@ -1,3 +1,6 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import sessionmaker
@@ -9,6 +12,7 @@ from capture.extraction.read_id import IdReader
 from capture.extraction.vlm import client_from_settings
 from capture.hospital.client import make_hospital
 from capture.pacs.client import make_pacs
+from capture.records.pacs_import import remove_made_up_scans
 
 ROUTERS = (
     routes_auth.router,
@@ -22,9 +26,21 @@ ROUTERS = (
 )
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    if app.state.pacs is None:
+        try:
+            removed = remove_made_up_scans(app.state.sessionmaker, app.state.settings)
+            if removed:
+                logging.getLogger("uvicorn.error").info("removed %d made-up PACS scans", removed)
+        except Exception as e:  # never keep the API down over this
+            logging.getLogger("uvicorn.error").error("made-up scan cleanup failed: %s", type(e).__name__)
+    yield
+
+
 def create_app(settings: Settings | None = None, session_factory: sessionmaker | None = None) -> FastAPI:
     settings = settings or Settings()
-    app = FastAPI(title="AMCGH Data Capture", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+    app = FastAPI(title="AMCGH Data Capture", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None, lifespan=_lifespan)
     app.state.settings = settings
     app.state.sessionmaker = session_factory or make_sessionmaker(settings.database_url)
     vision = client_from_settings(settings) if settings.reader == "vlm" else None  # a hosted model finds the RC number too

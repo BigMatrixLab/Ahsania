@@ -83,7 +83,7 @@ CAPTURE_PACS_TOKEN=...
 CAPTURE_PACS_TIMEOUT_S=30
 ```
 
-then `systemctl restart capture-api`. `CAPTURE_PACS=stub` (the default) serves made-up scans marked SYNTHETIC.
+then `systemctl restart capture-api`. `CAPTURE_PACS=off` (the default) brings in no scans; `stub` now means the same.
 
 ## Questions for hospital IT
 
