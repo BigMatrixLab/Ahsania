@@ -38,7 +38,7 @@ def _side(row: StudyRow) -> tuple[str, bool] | None:
     if row.template_key in FILMS:
         return FILMS[row.template_key], True
     modality = row.values.get("modality")
-    if row.template_key == "radiology_report" and modality in REPORT_MODALITIES:
+    if row.template_key in ("radiology_report", "patient_documents") and isinstance(modality, str) and modality in REPORT_MODALITIES:
         return REPORT_MODALITIES[modality], False
     if row.template_key == "dicom_series" and modality in DICOM_MODALITIES:
         return DICOM_MODALITIES[modality], True

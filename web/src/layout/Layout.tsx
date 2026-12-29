@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Camera, ClipboardList, KeyRound, LayoutDashboard, LogOut, Menu, Search, Upload, UserPlus, Users, X, type LucideIcon } from "lucide-react";
+import { ClipboardCheck, ClipboardList, FileUp, KeyRound, LayoutDashboard, LogOut, Menu, Search, Upload, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api } from "../api/client";
@@ -67,12 +67,13 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const groups: NavGroup[] = [{ heading: "Workspace", items: [{ to: "/", label: "Dashboard", icon: LayoutDashboard, end: true }] }];
   if (me.role === "doctor") {
-    groups[0].items.push({ to: "/capture", label: "Capture a document", icon: Camera }, { to: "/import-patient", label: "Import from hospital", icon: UserPlus });
+    groups[0].items.push({ to: "/capture", label: "Upload documents", icon: FileUp });
   }
   groups.push({
     heading: "Patient records",
     items: [
       { to: "/patients", label: "Patients", icon: Users },
+      { to: "/review", label: "Review uploads", icon: ClipboardCheck },
       { to: "/records", label: "All records", icon: ClipboardList },
     ],
   });

@@ -44,6 +44,8 @@ class VlmAnswer:
     confidences: dict[str, float] | None = None
     # What the doctor should check against the photo: {"type", "pages", "field"} (page_merge.py), never page text.
     warnings: list[dict[str, Any]] = field(default_factory=list)
+    # Page text kept only for the chart fill that follows this read. Never stored.
+    page_text: str = ""
 
 
 class VisionModel(Protocol):

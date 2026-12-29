@@ -7,12 +7,12 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from capture.api.deps import current_user, get_db, get_hospital, get_settings, require_roles
-from capture.api.schemas import ConflictIn, CreateMeta, ReadIdOut, RecordDetail, RecordSummary, TransitionIn, ValuesIn
+from capture.api.schemas import ChartConflictIn, ConflictIn, CreateMeta, ReadIdOut, RecordDetail, RecordSummary, TransitionIn, ValuesIn
 from capture.clock import today
 from capture.config import Settings
 from capture.db.models import ExtractionStatus, Record, RecordFile, ReviewEvent, Role, Status, Template, User
 from capture.extraction.read_id import OcrUnavailable
-from capture.extraction.page_merge import is_blank
+from capture.extraction.page_merge import FILLED_NOTE, is_blank
 from capture.formschema.diff import diff_values, flatten
 from capture.formschema.store import template_def
 from capture.formschema.validate import document_date_of, validate_values
@@ -142,6 +142,45 @@ def update_values(
     record.row_version += 1
     if changes:
         db.add(ReviewEvent(record_id=record.id, actor_id=user.id, action="edit", field_changes=changes))
+        conflicts = (record.extraction or {}).get("conflicts")
+        if conflicts:  # answering by hand settles the disagreement
+            touched = {change["path"] for change in changes}
+            record.extraction = {**record.extraction, "conflicts": [c for c in conflicts if c["field"] not in touched]}
+    db.commit()
+    return detail_for(db, record)
+
+
+@router.post("/records/{record_id}/chart-conflict", response_model=RecordDetail)
+def chart_conflict(
+    record_id: uuid.UUID,
+    body: ChartConflictIn,
+    user: User = Depends(require_roles(Role.DOCTOR)),
+    db: Session = Depends(get_db),
+) -> RecordDetail:
+    """Settle one chart answer a later document contradicts."""
+    record = _load(db, record_id, for_update=True)
+    if not can_edit(user.role, record.status):
+        raise HTTPException(status_code=403, detail="You cannot edit this record now")
+    if body.row_version != record.row_version:
+        raise HTTPException(status_code=409, detail=CONFLICT_MESSAGE)
+    extraction = record.extraction or {}
+    conflicts = extraction.get("conflicts") or []
+    conflict = next((c for c in conflicts if c["field"] == body.field), None)
+    if conflict is None:
+        raise HTTPException(status_code=404, detail="No such conflict")
+    updated = {**extraction, "conflicts": [c for c in conflicts if c["field"] != body.field]}
+    if body.keep == "new":
+        values = {**(record.field_values or {}), body.field: conflict["value"]}
+        changes = diff_values(record.field_values, values)
+        record.field_values = values
+        record.document_date = document_date_of(template_def(record.template), values)
+        source = {"record_id": conflict["record_id"], "template": conflict.get("template", ""), "fields": [body.field]}
+        updated["from_documents"] = [*(extraction.get("from_documents") or []), source]
+        db.add(ReviewEvent(record_id=record.id, actor_id=user.id, action="edit", comment=FILLED_NOTE, field_changes=changes))
+    else:
+        db.add(ReviewEvent(record_id=record.id, actor_id=user.id, action="edit", comment=f"kept the current {body.field.replace('_', ' ')}"))
+    record.extraction = updated
+    record.row_version += 1
     db.commit()
     return detail_for(db, record)
 
@@ -167,7 +206,8 @@ def transition(
             status=record.status,
             comment=body.comment,
             has_errors=bool(errors),
-            unread=record.extraction_status == ExtractionStatus.FAILED and all(is_blank(v) for v in flatten(record.field_values).values()),
+            unread=record.extraction_status in (ExtractionStatus.FAILED, ExtractionStatus.SKIPPED)
+            and all(is_blank(v) for v in flatten(record.field_values).values()),
         )
     except TransitionError as e:
         raise HTTPException(status_code=e.http_status, detail=e.message) from None

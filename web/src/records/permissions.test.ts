@@ -51,6 +51,11 @@ describe("canReadAgain", () => {
     expect(canReadAgain("doctor", { status: "draft", extraction_status: "done" }, {})).toBe(false);
     expect(canReadAgain("doctor", { status: "processing", extraction_status: "pending" }, {})).toBe(false);
   });
+  it("is also for a photo that was saved to fill by hand, while the form is still empty", () => {
+    const skipped = { status: "draft", extraction_status: "skipped" } as const;
+    expect(canReadAgain("doctor", skipped, {})).toBe(true);
+    expect(canReadAgain("doctor", skipped, { age_years: 65 })).toBe(false);
+  });
 });
 
 describe("canDelete", () => {

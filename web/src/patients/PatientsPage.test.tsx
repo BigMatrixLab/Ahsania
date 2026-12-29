@@ -89,6 +89,6 @@ describe("PatientsPage", () => {
     patients = [];
     renderPage();
     expect(await screen.findByText("No patients yet")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Import patient" }).getAttribute("href")).toBe("/import-patient");
+    expect(screen.getByRole("link", { name: "Upload documents" }).getAttribute("href")).toBe("/capture");
   });
 });

@@ -128,13 +128,15 @@ describe("HomePage panels", () => {
     expect(within(sentBack).getByText("Report 1")).toBeTruthy();
   });
 
-  it("offers a doctor both ways to begin", async () => {
+  it("offers a doctor the ways to begin", async () => {
     vi.stubGlobal("fetch", vi.fn());
 
     renderHome();
 
-    expect((await screen.findByRole("link", { name: /Import patient/ })).getAttribute("href")).toBe("/import-patient");
-    expect(screen.getByRole("link", { name: /New capture/ }).getAttribute("href")).toBe("/capture");
+    expect((await screen.findByRole("link", { name: /Upload documents/ })).getAttribute("href")).toBe("/capture");
+    expect(screen.getByRole("link", { name: /Review uploads/ }).getAttribute("href")).toBe("/review");
+    expect(screen.queryByRole("link", { name: /Bulk upload/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Import patient/ })).toBeNull();
   });
 
   it("offers Delete only on my drafts that never went to the admin, and asks before deleting", async () => {
@@ -163,7 +165,8 @@ describe("HomePage panels", () => {
     expect(await screen.findByRole("heading", { name: "Waiting for admin" })).toBeTruthy();
     const titles = screen.getAllByText(/^Report /).map((el) => el.textContent);
     expect(titles).toEqual(["Report 1", "Report 3"]);
-    expect(screen.queryByRole("link", { name: /New capture/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Upload documents/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Bulk upload/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /Import patient/ })).toBeNull();
   });
 });

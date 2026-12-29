@@ -1,92 +1,126 @@
-import { Check } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
-import type { TemplateOut } from "../api/types";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useCurrentUser } from "../auth/RequireAuth";
 import { useOutbox } from "../outbox/OutboxContext";
-import { enqueue, flushOutbox, type SendResult } from "../outbox/outbox";
-import type { OutboxMeta } from "../storage/idb";
+import { enqueue, flushOutbox } from "../outbox/outbox";
+import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
-import { PatientStep } from "./PatientStep";
+import { primaryButton, secondaryButton, sectionTitle } from "../ui/styles";
+import { release, UPLOAD_TEMPLATE, type UploadDoc } from "./bulk";
+import { normalizeRegNo, PatientStep } from "./PatientStep";
 import { PhotosStep } from "./PhotosStep";
-import { TemplateStep } from "./TemplateStep";
-import type { PageDraft } from "./types";
 
-type Step = "template" | "photos" | "patient";
-const STEPS: Step[] = ["template", "photos", "patient"];
-const STEP_LABEL: Record<Step, string> = { template: "Form", photos: "Photos", patient: "Patient ID" };
-
+/** The one way in for uploads: one patient, then all of their documents. */
 export default function CapturePage() {
   const me = useCurrentUser();
   const navigate = useNavigate();
+  const client = useQueryClient();
   const [params] = useSearchParams();
   const outbox = useOutbox();
-  const [step, setStep] = useState<Step>("template");
-  const [template, setTemplate] = useState<TemplateOut | null>(null);
-  const [pages, setPages] = useState<PageDraft[]>([]);
-  const pagesRef = useRef(pages);
+  const [typed, setTyped] = useState(params.get("patient") ?? "");
+  const [docs, setDocs] = useState<UploadDoc[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const docsRef = useRef(docs);
+  const sending = useRef(false);
+  const regNo = normalizeRegNo(typed);
 
   useEffect(() => {
-    pagesRef.current = pages;
-  }, [pages]);
-  useEffect(() => () => pagesRef.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
+    docsRef.current = docs;
+  }, [docs]);
+  useEffect(() => () => docsRef.current.forEach(release), []);
 
   if (me.role !== "doctor") return <p>Only doctors can capture documents.</p>;
 
-  async function uploadViaOutbox(meta: OutboxMeta) {
-    const item = await enqueue(meta, pages.map((p) => p.blob), me.id);
-    let result: SendResult | undefined = (await flushOutbox(me.id)).get(item.id);
-    if (!result) result = (await flushOutbox(me.id)).get(item.id); // a flush that started earlier did not include it
+  async function upload() {
+    if (!regNo || docs.length === 0 || sending.current) return;
+    sending.current = true;
+    setUploading(true);
+    setError(null);
+    const queued: { doc: UploadDoc; id: string }[] = [];
+    try {
+      for (const doc of docs) {
+        const item = await enqueue({ reg_no: regNo, template_key: UPLOAD_TEMPLATE, fill_by_hand: false }, doc.pages.map((p) => p.blob), me.id);
+        queued.push({ doc, id: item.id });
+      }
+    } catch {
+      // What was queued will still go up, so only the rest stays here.
+      queued.forEach(({ doc }) => release(doc));
+      setDocs(docs.slice(queued.length));
+      setError("These documents could not be saved on this device. Try again.");
+      sending.current = false;
+      setUploading(false);
+      await outbox.refresh();
+      return;
+    }
+    let results = await flushOutbox(me.id);
+    if (queued.some(({ id }) => !results.has(id))) results = await flushOutbox(me.id); // a flush that started earlier did not include them
     await outbox.refresh();
-    if (result?.outcome === "done" && result.recordId) {
-      navigate(`/records/${result.recordId}`);
-    } else if (result?.outcome === "fail") {
-      throw new Error(`Upload refused: ${result.error}. It is listed on the home screen.`);
-    } else {
+    void client.invalidateQueries();
+
+    const outcomes = queued.map(({ doc, id }) => ({ doc, result: results.get(id) }));
+    const first = outcomes.find(({ result }) => result?.outcome === "done" && result.recordId)?.result?.recordId;
+    const refused = outcomes.filter(({ result }) => result?.outcome === "fail");
+    const review = first ? `/review?focus=${encodeURIComponent(first)}` : null;
+    if (refused.length > 0) {
+      docs.forEach(release);
+      setDocs([]);
+      setSent(review);
+      setError(`Upload refused for ${refused.map(({ doc, result }) => `${doc.name} (${result?.error})`).join(", ")}. See the home screen.`);
+      sending.current = false;
+      setUploading(false);
+    } else if (outcomes.some(({ result }) => result?.outcome !== "done")) {
       navigate("/", { state: { notice: "Saved on this device — it will upload when the connection is back." } });
+    } else {
+      navigate(review ?? "/review");
     }
   }
 
+  const count = docs.length;
   return (
-    <div className="max-w-4xl">
-      <PageHeader title="New capture" subtitle={template && step !== "template" ? template.title : "Photograph a report or film, and the form is filled in for you to check."} />
-      <ol aria-label="Progress" className="mb-6 grid grid-cols-3 gap-2">
-        {STEPS.map((s, i) => {
-          const at = STEPS.indexOf(step);
-          const state = i < at ? "done" : i === at ? "current" : "todo";
-          return (
-            <li key={s} aria-current={s === step ? "step" : undefined} className="min-w-0">
-              <span className={`block h-1.5 rounded-full transition-colors ${state === "todo" ? "bg-ink-200" : "bg-brand-600"}`} />
-              <span className="mt-2 flex items-center gap-2">
-                <span className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${state === "done" ? "bg-brand-600 text-white" : state === "current" ? "bg-brand-700 text-white ring-4 ring-brand-100" : "bg-ink-200 text-ink-600"}`}>
-                  {state === "done" ? <Check aria-label="Done" className="size-3.5" /> : i + 1}
-                </span>
-                <span className={`truncate text-sm ${state === "current" ? "font-semibold text-ink-900" : "text-ink-600"}`}>{STEP_LABEL[s]}</span>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      {step === "template" && (
-        <TemplateStep
-          onBack={() => navigate("/")}
-          onDone={(t) => {
-            setTemplate(t);
-            setStep("photos");
-          }}
-        />
-      )}
-      {step === "photos" && template && (
-        <PhotosStep pages={pages} onChange={setPages} onBack={() => setStep("template")} onNext={() => setStep("patient")} />
-      )}
-      {step === "patient" && template && (
-        <PatientStep
-          pages={pages}
-          initialRegNo={params.get("patient") ?? ""}
-          onBack={() => setStep("photos")}
-          onUpload={(regNo, fillByHand) => uploadViaOutbox({ reg_no: regNo, template_key: template.key, fill_by_hand: fillByHand })}
-        />
-      )}
+    <div className="max-w-3xl">
+      <PageHeader title="Upload documents" subtitle="Enter the patient, then add their prescriptions and reports. The chart is filled in for you to check and edit." />
+      <div className="space-y-6">
+        <section aria-labelledby="step-patient">
+          <h2 id="step-patient" className={`${sectionTitle} mb-2`}>
+            1. Patient
+          </h2>
+          <PatientStep value={typed} onChange={setTyped} disabled={uploading} />
+        </section>
+        <section aria-labelledby="step-docs">
+          <h2 id="step-docs" className={`${sectionTitle} mb-2`}>
+            2. Documents
+          </h2>
+          {regNo || count > 0 || busy ? (
+            <PhotosStep docs={docs} onChange={setDocs} disabled={uploading} onBusy={setBusy} />
+          ) : (
+            <p className="rounded-md border border-dashed border-ink-300 px-4 py-5 text-center text-sm text-ink-600">Enter the patient ID first.</p>
+          )}
+        </section>
+        {error && (
+          <div className="space-y-2">
+            <Notice tone="error">{error}</Notice>
+            {sent && (
+              <Link to={sent} className={secondaryButton}>
+                Go to Review uploads
+              </Link>
+            )}
+          </div>
+        )}
+        {(regNo || count > 0) && (
+          <div className="flex flex-wrap items-center gap-3 border-t border-ink-200 pt-4">
+            <button type="button" disabled={!regNo || count === 0 || busy || uploading} onClick={() => void upload()} className={`${primaryButton} w-full sm:w-auto`}>
+              {uploading && <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
+              {uploading ? "Uploading…" : count > 0 ? `Upload ${count} ${count === 1 ? "document" : "documents"}${regNo ? ` for ${regNo}` : ""}` : "Upload"}
+            </button>
+            <p className="text-xs text-ink-600">You can edit any answer and fill in the blanks on Review uploads.</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

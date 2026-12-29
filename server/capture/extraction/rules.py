@@ -271,7 +271,20 @@ def _read_ct_film(found: RuleResult, tpl: TemplateDef, lines: list[OcrLine]) -> 
         found.put("slice_label", f"{match.group(1)} {match.group(2)}", [line])
 
 
+_PRESCRIPTION = _rx(r"prescription|^\s*rx\b|\b(tab|cap|syp)\.|c/o|1\s*\+\s*0\s*\+\s*1")
+_REPORT_BODY = _rx(r"findings|impression|technique|radiologist")
+
+
+def _read_any_document(found: RuleResult, tpl: TemplateDef, lines: list[OcrLine]) -> None:
+    """A mixed upload: imaging rules only for what looks like an imaging report, otherwise just the date."""
+    _read_date(found, "document_date", lines)
+    looks_like_report = _first(lines, _REPORT_BODY) and not _first(lines, _PRESCRIPTION)
+    if looks_like_report:
+        _read_report(found, tpl, lines)
+
+
 _READERS: dict[str, Callable[[RuleResult, TemplateDef, list[OcrLine]], None]] = {
+    "patient_documents": _read_any_document,
     "radiology_report": _read_report,
     "xray_film_photo": _read_xray_film,
     "ct_mri_film_photo": _read_ct_film,

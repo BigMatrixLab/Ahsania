@@ -6,20 +6,21 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, object_session, sessionmaker
 
 from capture.clock import today, utcnow
 from capture.config import Settings
 from capture.db.models import ExtractionStatus, JobStatus, Record, Status
 from capture.extraction.assemble import build_extraction, conform
 from capture.extraction.emr_fill import EMR_FORM_FOR, merge_emr
+from capture.extraction.patient_chart import COMBINED, merge_into_chart, read_chart
 from capture.extraction.ocr import OcrEngine, OcrLine
 from capture.extraction.rules import RULES_MODEL, read_by_rules
 from capture.extraction.spans import field_confidences
 from capture.extraction.vlm import VisionModel, VlmError, VlmUnavailable
 from capture.formschema.model import TemplateDef
 from capture.formschema.store import template_def
-from capture.formschema.validate import document_date_of, validate_values
+from capture.formschema.validate import document_date_of, parse_date, validate_values
 from capture.hospital.client import Hospital, HospitalUnavailable, NotAtHospital
 from capture.jobqueue import ClaimedJob, lock_claimed, report_page, retry_later
 from capture.storage import resolve_in_storage
@@ -143,6 +144,7 @@ def process_job(
                 lines.extend(engines.ocr.read(page_no, image))
         known_sources: dict | None = None
         warnings: list[dict] = []
+        page_text = ""
         if engines.vlm is None:
             found = read_by_rules(tpl, lines)
             raw, confidences, known_sources, model = found.values, found.confidences, found.sources, RULES_MODEL
@@ -154,7 +156,16 @@ def process_job(
                 raise VlmError("the model's answer was not JSON") from None
             confidences = answer.confidences if answer.confidences is not None else field_confidences(answer.text, answer.tokens)
             model, warnings = answer.model, answer.warnings
+            page_text = answer.page_text
         values = conform(tpl, raw)
+        if tpl.key == COMBINED and parse_date(values.get("document_date")) is None:
+            dated = next((key for key in ("study_date", "prescription_date") if parse_date(values.get(key))), None)
+            if dated:
+                values = {**values, "document_date": values[dated]}
+                if confidences and dated in confidences:
+                    confidences = {**confidences, "document_date": confidences[dated]}
+                if known_sources and dated in known_sources:
+                    known_sources = {**known_sources, "document_date": known_sources[dated]}
         notes: dict = {}
         emr_report: dict | None = None
         if engines.hospital is not None and settings.emr_fill and tpl.key in EMR_FORM_FOR:
@@ -167,7 +178,22 @@ def process_job(
             extraction["warnings"] = warnings
         if emr_report is not None:
             extraction["emr"] = emr_report
-        return _finish(sessions, claimed, _result(tpl, values, extraction))
+        finish = _result(tpl, values, extraction)
+        if tpl.kind not in {"document", "film_photo"}:
+            return _finish(sessions, claimed, finish)
+        if page_text:
+            _page_reporter(sessions, claimed, now)(len(pages))  # still wanted, and still alive
+        chart = read_chart(sessions, engines.vlm, tpl.key, values, page_text)
+
+        def finish_with_chart(record: Record) -> str:
+            # One transaction: the upload leaves "processing" only once the chart holds its answers.
+            outcome = finish(record)
+            db: Session | None = object_session(record)
+            if db is not None:
+                merge_into_chart(db, record, tpl.key, chart, model)
+            return outcome
+
+        return _finish(sessions, claimed, finish_with_chart)
     except ReadingStopped:
         return _drop(sessions, claimed)
     except VlmUnavailable as e:

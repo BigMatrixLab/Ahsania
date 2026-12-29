@@ -72,6 +72,6 @@ def next_status(*, action: str, role: str, status: str, comment: str | None, has
         if role != Role.DOCTOR:
             raise TransitionError("Only a doctor can have a document read again", 403)
         if status != Status.DRAFT or not unread:
-            raise TransitionError("Only a document that could not be read, with an empty form, can be read again")
+            raise TransitionError("Only an unread document with an empty form can be read again")
         return Status.PROCESSING
     raise TransitionError(f"Unknown action: {action}", 422)

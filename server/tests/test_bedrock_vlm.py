@@ -63,6 +63,7 @@ def test_one_page_is_one_call_with_unclear_fields_marked():
     assert json.loads(answer.text) == {"age_years": 56, "sex": "male", "medicines": [MEDICINE]}
     assert answer.confidences == {"age_years": CLEAR, "sex": UNCLEAR, "medicines[0].name": CLEAR, "medicines[0].dose": UNCLEAR}
     assert (answer.model, answer.tokens, answer.warnings, len(bedrock.requests)) == (DEFAULT_MODEL, None, [], 1)
+    assert answer.page_text == "--- Page 1 ---\nRx"
 
 
 def test_an_answer_in_a_code_fence_is_understood():
@@ -165,6 +166,24 @@ def test_a_service_that_turns_busy_partway_uses_an_attempt():
     busy = httpx.Response(429)
     with pytest.raises(VlmError, match="after 1 of 2 pages"):
         Bedrock(page({}), busy, busy, busy).client.extract(PRESCRIPTION, [PHOTO, PHOTO])
+
+
+def test_chart_reading_uses_the_page_text_and_asks_for_every_chart_form():
+    chart = {
+        "import_patient": {"age_years": 56, "sex": "male"},
+        "treatment": {"chemotherapy": True},
+        "toxicity_outcome": {"vital_status": "alive"},
+    }
+    bedrock = Bedrock(says(json.dumps(chart)))
+    templates = [
+        TemplateDef.model_validate(yaml.safe_load((TEMPLATES_DIR / f"{key}.yaml").read_text(encoding="utf-8")))
+        for key in ("import_patient", "treatment", "toxicity_outcome")
+    ]
+    assert bedrock.client.chart_from_text(templates, "Age 56. Male. Carboplatin. Alive.") == chart
+    prompt = bedrock.bodies()[0]["messages"][0]["content"][0]["text"]
+    assert "import_patient" in prompt and "treatment" in prompt and "toxicity_outcome" in prompt
+    assert "Age 56" in prompt
+    assert "image" not in bedrock.bodies()[0]["messages"][0]["content"][0]
 
 
 @pytest.mark.parametrize(("written", "expected"), [("RC12345", "RC12345"), ("Reg: RC-77", "RC77"), (None, None)])

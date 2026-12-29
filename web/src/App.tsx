@@ -11,6 +11,8 @@ import PatientPage from "./patients/PatientPage";
 import PatientsPage from "./patients/PatientsPage";
 import AllRecordsPage from "./records/AllRecordsPage";
 import RecordPage from "./records/RecordPage";
+import ReviewDeskPage from "./review/ReviewDeskPage";
+import ReviewInboxPage from "./review/ReviewInboxPage";
 
 export default function App() {
   return (
@@ -35,12 +37,15 @@ function AuthedRoutes() {
     <Routes>
       <Route index element={<HomePage />} />
       <Route path="capture" element={<CapturePage />} />
+      <Route path="bulk" element={<Navigate to="/capture" replace />} />
       <Route path="import-patient" element={<ImportPatientPage />} />
       <Route path="new-patient" element={<Navigate to="/import-patient" replace />} />
       <Route path="patients" element={<PatientsPage />} />
       <Route path="patients/:regNo" element={<PatientPage />} />
       <Route path="records/:id" element={<RecordPage />} />
       <Route path="records" element={<AllRecordsPage />} />
+      <Route path="review" element={<ReviewInboxPage />} />
+      <Route path="review/:regNo" element={<ReviewDeskPage />} />
       <Route path="accounts" element={<AccountsPage />} />
       <Route path="*" element={<EmptyState title="Page not found">This page does not exist. Use the menu to go back to your work.</EmptyState>} />
     </Routes>

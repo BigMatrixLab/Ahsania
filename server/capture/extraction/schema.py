@@ -23,6 +23,14 @@ EXTRA_INSTRUCTIONS = {
         "The form has no place for the patient's name, address, phone number, national ID or date of birth: never copy them."
     ),
 }
+EXTRA_INSTRUCTIONS["patient_documents"] = (
+    "Each page may be a prescription, a clinic note or an imaging report (CT, MRI, X-ray, PET-CT). "
+    "Fill only the fields that fit what the page is. On a prescription or note, a scan that is merely advised or mentioned "
+    "is not an imaging report: leave modality, study_date, lesions, impression and the other imaging fields null. "
+    "On an imaging report, put its conclusion in impression and leave prescription_date and diagnosis_text null. "
+    "document_date is the date of the document itself. For a prescription or clinic note: "
+    + EXTRA_INSTRUCTIONS["prescription"]
+)
 
 
 def _nullable(schema: dict[str, Any]) -> dict[str, Any]:

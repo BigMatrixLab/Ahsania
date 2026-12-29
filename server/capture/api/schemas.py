@@ -128,6 +128,7 @@ class RecordSummary(BaseModel):
     last_event: LastEventOut | None
     ai_amber: int = 0
     ai_red: int = 0
+    conflict_count: int = 0  # chart answers a later document contradicts
     sent_to_admin: bool = False
 
 
@@ -183,6 +184,12 @@ class TransitionIn(BaseModel):
 class HospitalPatientOut(BaseModel):
     rc: str
     imported: bool  # this patient already has a record of the asked form here
+
+
+class ChartConflictIn(BaseModel):
+    row_version: int
+    field: str
+    keep: Literal["current", "new"]
 
 
 class ConflictIn(BaseModel):

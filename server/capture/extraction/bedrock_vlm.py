@@ -54,6 +54,16 @@ Fill a field only when the text states it. Return one JSON object with the singl
 --- TEXT ---
 {text}
 --- END ---"""
+CHART_RULES = """The text below was already read from one patient document. Fill the patient's chart from it.
+The chart has three forms. Look at every field of every form, including fields that only apply after another answer.
+Copy a field only when the text states it. Use null when the text does not say it. Do not guess, and do not copy a name, phone number, address or registration number.
+Do not write false, or "No", just because the text is silent. A scan report is not a follow-up visit: leave vital status and disease status null unless the text says the patient is alive, dead, or how the disease changed. Leave a date null unless that date is written.
+Return one JSON object with these keys: {keys}. Each value is an object matching that form's schema.
+{schemas}
+
+--- TEXT ---
+{text}
+--- END ---"""
 
 
 class _Refused(VlmError):
@@ -262,7 +272,21 @@ class BedrockVlmClient:
             model=self.model,
             confidences=merged.confidences,
             warnings=[*warnings, *merged.warnings],
+            page_text="\n\n".join(texts),
         )
+
+    def chart_from_text(self, templates: list[TemplateDef], text: str) -> dict[str, Any]:
+        """Chart answers stated by page text already read. The text is not stored."""
+        schemas = "\n".join(f"{tpl.key} ({tpl.title}): {_schema_text(tpl)}" for tpl in templates)
+        rules = CHART_RULES.format(keys=", ".join(tpl.key for tpl in templates), schemas=schemas, text=text)
+        raw = self._converse([{"text": rules}], MAX_TOKENS)
+        try:
+            answer, _ = _DECODER.raw_decode(_from_the_object(raw))
+        except ValueError:
+            raise VlmError("the model's answer was not JSON") from None
+        if not isinstance(answer, dict):
+            raise VlmError("the model's form was missing")
+        return {tpl.key: answer[tpl.key] for tpl in templates if isinstance(answer.get(tpl.key), dict)}
 
     def read_reg_no(self, page: bytes) -> str | None:
         question = f'{ID_PROMPT}\nAnswer as a JSON object with the single key "reg_no".'

@@ -15,6 +15,7 @@ from capture.formschema.model import GroupField
 
 CLEAR, UNCLEAR = 0.9, 0.5  # "the model had no doubt" / "please check"; the amber line is 0.85 by default
 
+FILLED_NOTE = "filled from an uploaded document"  # history comment on chart answers the AI filled
 PAGE_NOT_READ = "page_not_read"
 PAGE_CUT_OFF = "page_cut_off"
 PAGES_DIFFER = "pages_differ"

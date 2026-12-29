@@ -1,166 +1,191 @@
-import { Camera, FolderOpen, Image as ImageIcon, X } from "lucide-react";
+import { Camera, FileUp, FolderOpen, Image as ImageIcon, X } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
 import { isBlurry } from "../imaging/blur";
-import { isPdf, pdfToPages } from "../imaging/pdf";
 import type { PreparedPage } from "../imaging/render";
 import { newId } from "../storage/id";
 import { Notice } from "../ui/Notice";
-import { primaryButton, secondaryButton } from "../ui/styles";
+import { listSurface, quietButton, secondaryButton } from "../ui/styles";
+import { addCameraPage, MAX_BULK_FILES, MAX_PAGES, openCameraDoc, prepareFilePages, release, toDraft, type UploadDoc } from "./bulk";
 import { CropEditor } from "./CropEditor";
-import type { PageDraft } from "./types";
-
-/** The server takes at most 20 pages per record. */
-export const MAX_PAGES = 20;
 
 interface Props {
-  pages: PageDraft[];
-  onChange: (pages: PageDraft[]) => void;
-  onBack: () => void;
-  onNext: () => void;
+  docs: UploadDoc[];
+  onChange: (docs: UploadDoc[]) => void;
+  disabled?: boolean;
+  /** True while files are being opened or a photo is being cropped. */
+  onBusy: (busy: boolean) => void;
 }
 
-function toDraft(page: PreparedPage): PageDraft {
-  return { id: newId(), blob: page.blob, url: URL.createObjectURL(page.blob), width: page.width, height: page.height, blur: page.blur };
-}
-
-export function PhotosStep({ pages, onChange, onBack, onNext }: Props) {
+/** Prescriptions and reports for one patient: each file is a document, photos taken in a row are one. */
+export function PhotosStep({ docs, onChange, disabled, onBusy }: Props) {
   const [editing, setEditing] = useState<ImageBitmap | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
   const [opening, setOpening] = useState(false);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const filesRef = useRef<HTMLInputElement>(null);
 
-  async function onFile(event: ChangeEvent<HTMLInputElement>) {
+  function onFiles(event: ChangeEvent<HTMLInputElement>) {
+    const picked = [...(event.target.files ?? [])];
+    event.target.value = "";
+    void addFiles(picked);
+  }
+
+  async function addFiles(picked: File[]) {
+    if (picked.length === 0 || opening || disabled) return;
+    const problems: string[] = [];
+    setErrors([]);
+    setOpening(true);
+    onBusy(true);
+    const next = [...docs];
+    for (const file of picked) {
+      if (next.length >= MAX_BULK_FILES) {
+        problems.push(`One upload can hold ${MAX_BULK_FILES} documents. The extra files were left out.`);
+        break;
+      }
+      try {
+        const pages = (await prepareFilePages(file)).map(toDraft);
+        next.push({ id: newId(), name: file.name, pages, fromCamera: false });
+        onChange([...next]);
+      } catch (e) {
+        problems.push(`${file.name}: ${e instanceof Error ? e.message : "This file could not be opened."}`);
+      }
+    }
+    setErrors(problems);
+    setOpening(false);
+    onBusy(false);
+  }
+
+  async function onPhoto(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    setError(null);
-    setNote(null);
-    if (isPdf(file)) {
-      await addPdf(file);
-      return;
-    }
+    setErrors([]);
     try {
       setEditing(await createImageBitmap(file, { imageOrientation: "from-image" }));
+      onBusy(true);
     } catch {
-      setError("This file could not be opened as a photo or PDF. Try another file, or take a photo.");
+      setErrors(["This photo could not be opened. Take it again."]);
     }
   }
 
-  /** Every page of the PDF is added at once, without cropping, up to the page limit. */
-  async function addPdf(file: File) {
-    setOpening(true);
-    try {
-      const { pages: added, total } = await pdfToPages(file, MAX_PAGES - pages.length);
-      if (added.length === 0) {
-        setError("This PDF has no pages.");
-        return;
-      }
-      onChange([...pages, ...added.map(toDraft)]);
-      if (total > added.length) setNote(`Only the first ${added.length} of ${total} PDF pages were added. One capture holds at most ${MAX_PAGES} pages.`);
-    } catch {
-      setError("This PDF could not be opened. It may be damaged or locked with a password.");
-    } finally {
-      setOpening(false);
-    }
-  }
-
-  function addPage(page: PreparedPage) {
+  function closeEditor(page?: PreparedPage) {
     editing?.close();
     setEditing(null);
-    onChange([...pages, toDraft(page)]);
+    onBusy(false);
+    if (page) onChange(addCameraPage(docs, toDraft(page)));
   }
 
-  function remove(id: string) {
-    const page = pages.find((p) => p.id === id);
+  function remove(doc: UploadDoc) {
+    release(doc);
+    onChange(docs.filter((d) => d.id !== doc.id));
+  }
+
+  function removePage(doc: UploadDoc, pageId: string) {
+    if (doc.pages.length === 1) return remove(doc);
+    const page = doc.pages.find((p) => p.id === pageId);
     if (page) URL.revokeObjectURL(page.url);
-    onChange(pages.filter((p) => p.id !== id));
+    onChange(docs.map((d) => (d.id === doc.id ? { ...d, pages: d.pages.filter((p) => p.id !== pageId) } : d)));
   }
 
-  if (editing) {
-    return (
-      <CropEditor
-        bitmap={editing}
-        onCancel={() => {
-          editing.close();
-          setEditing(null);
-        }}
-        onDone={addPage}
-      />
-    );
-  }
+  if (editing) return <CropEditor bitmap={editing} onCancel={() => closeEditor()} onDone={closeEditor} />;
 
-  const hasPages = pages.length > 0;
-  const full = pages.length >= MAX_PAGES;
+  const locked = disabled || opening;
+  const full = docs.length >= MAX_BULK_FILES;
+  const camera = openCameraDoc(docs);
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold text-ink-900">Photos</h2>
-      {!hasPages && (
-        <div className="rounded-xl border border-dashed border-ink-300 bg-white px-5 py-6 text-center">
-          <span aria-hidden="true" className="mx-auto grid size-12 place-items-center rounded-full bg-brand-50 text-brand-700">
-            <Camera className="size-6" />
-          </span>
-          <p className="mt-3 font-medium text-ink-900">Take a photo of each page, or add a PDF</p>
-          <p className="mt-1 text-sm text-ink-700">Fill the frame, keep the page flat and avoid glare.</p>
-        </div>
-      )}
-      {hasPages && (
-        <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {pages.map((p, i) => (
-            <li key={p.id} className="relative overflow-hidden rounded-xl border border-ink-200 bg-white">
-              <img src={p.url} alt={`Page ${i + 1}`} className="h-44 w-full bg-ink-100 object-contain" />
-              <button
-                type="button"
-                aria-label={`Remove page ${i + 1}`}
-                onClick={() => remove(p.id)}
-                className="absolute right-1.5 top-1.5 grid size-10 place-items-center rounded-full bg-white/95 text-ink-800 shadow-float transition-colors hover:bg-red-50 hover:text-red-700"
-              >
-                <X aria-hidden="true" className="size-5" />
-              </button>
-              <p className="px-3 py-2 text-sm font-medium text-ink-800">Page {i + 1}</p>
-              {isBlurry(p.blur) && <p className="mx-3 mb-2.5 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900">Looks blurry. Retake?</p>}
-            </li>
-          ))}
-        </ol>
-      )}
-      <input ref={cameraRef} type="file" accept="image/*" capture="environment" onChange={(e) => void onFile(e)} className="hidden" data-testid="camera-input" />
-      <input ref={galleryRef} type="file" accept="image/*" onChange={(e) => void onFile(e)} className="hidden" data-testid="gallery-input" />
-      <input ref={filesRef} type="file" accept="image/*,application/pdf,.pdf" onChange={(e) => void onFile(e)} className="hidden" data-testid="files-input" />
-      {error && <Notice tone="error">{error}</Notice>}
-      {note && <Notice tone="warn">{note}</Notice>}
-      {opening && (
-        <Notice role="status">
-          Opening the PDF…
-        </Notice>
-      )}
-      {full ? (
-        <p className="text-sm text-ink-700">{MAX_PAGES} pages added, the most one capture can hold.</p>
-      ) : (
-        <div className="grid gap-2 sm:flex sm:flex-wrap">
-          <button type="button" disabled={opening} onClick={() => cameraRef.current?.click()} className={hasPages ? secondaryButton : primaryButton}>
+    <div className="space-y-3">
+      <div
+        data-testid="drop-zone"
+        className="rounded-md border border-dashed border-ink-300 bg-white px-4 py-5 text-center"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          void addFiles([...e.dataTransfer.files]);
+        }}
+      >
+        <FileUp aria-hidden="true" className="mx-auto size-7 text-brand-700" />
+        <p className="mt-2 font-medium text-ink-900">Add prescriptions and imaging reports together</p>
+        <p className="mt-1 text-sm text-ink-700">Drop one or many photos and PDFs here. Each file is read as its own document, up to {MAX_PAGES} pages.</p>
+        <div className="mt-4 grid gap-2 sm:flex sm:flex-wrap sm:justify-center">
+          <button type="button" disabled={locked || (full && !camera)} onClick={() => cameraRef.current?.click()} className={secondaryButton}>
             <Camera aria-hidden="true" className="size-5" />
-            {hasPages ? "Take another photo" : "Take photo"}
+            {camera ? "Add a page with the camera" : "Take photo"}
           </button>
-          <button type="button" disabled={opening} onClick={() => galleryRef.current?.click()} className={secondaryButton}>
+          <button type="button" disabled={locked || full} onClick={() => galleryRef.current?.click()} className={secondaryButton}>
             <ImageIcon aria-hidden="true" className="size-5" />
             Choose from gallery
           </button>
-          <button type="button" disabled={opening} onClick={() => filesRef.current?.click()} className={secondaryButton}>
+          <button type="button" disabled={locked || full} onClick={() => filesRef.current?.click()} className={secondaryButton}>
             <FolderOpen aria-hidden="true" className="size-5" />
             Files or PDF
           </button>
         </div>
-      )}
-      <div className="flex gap-2 border-t border-ink-200 pt-4">
-        <button type="button" onClick={onBack} className={secondaryButton}>
-          Back
-        </button>
-        <button type="button" disabled={!hasPages || opening} onClick={onNext} className={`${primaryButton} flex-1 sm:flex-none`}>
-          Continue
-        </button>
       </div>
+      <input ref={cameraRef} type="file" accept="image/*" capture="environment" onChange={(e) => void onPhoto(e)} className="hidden" data-testid="camera-input" />
+      <input ref={galleryRef} type="file" multiple accept="image/*" onChange={onFiles} className="hidden" data-testid="gallery-input" />
+      <input ref={filesRef} type="file" multiple accept="image/*,application/pdf,.pdf" onChange={onFiles} className="hidden" data-testid="files-input" />
+      {opening && <Notice role="status">Opening the files…</Notice>}
+      {errors.length > 0 && (
+        <Notice tone="error">
+          {errors.map((message, i) => (
+            <p key={i}>{message}</p>
+          ))}
+        </Notice>
+      )}
+      {docs.length > 0 && (
+        <ul aria-label="Documents to upload" className={listSurface}>
+          {docs.map((doc) => (
+            <li key={doc.id} className="px-3.5 py-2.5">
+              <div className="flex items-center gap-3">
+                {!doc.fromCamera && <img src={doc.pages[0].url} alt="" className="h-14 w-11 shrink-0 rounded border border-ink-200 bg-ink-100 object-cover" />}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-ink-900">{doc.name}</p>
+                  <p className="text-xs text-ink-600">
+                    {doc.pages.length} {doc.pages.length === 1 ? "page" : "pages"}
+                    {doc === camera && " · your next photo joins this document"}
+                  </p>
+                  {doc.pages.some((p) => isBlurry(p.blur)) && <p className="mt-0.5 text-xs font-medium text-amber-800">Looks blurry. A sharper photo reads better.</p>}
+                </div>
+                <button
+                  type="button"
+                  disabled={locked}
+                  aria-label={`Remove ${doc.name}`}
+                  onClick={() => remove(doc)}
+                  className="grid size-10 shrink-0 place-items-center rounded text-ink-600 transition-colors hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                >
+                  <X aria-hidden="true" className="size-5" />
+                </button>
+              </div>
+              {doc.fromCamera && (
+                <ol className="mt-2 flex flex-wrap gap-2">
+                  {doc.pages.map((page, i) => (
+                    <li key={page.id} className="relative">
+                      <img src={page.url} alt={`Page ${i + 1}`} className="h-28 w-22 rounded border border-ink-200 bg-ink-100 object-contain" />
+                      {doc.pages.length > 1 && (
+                        <button
+                          type="button"
+                          disabled={locked}
+                          aria-label={`Remove page ${i + 1}`}
+                          onClick={() => removePage(doc, page.id)}
+                          className="absolute right-1 top-1 grid size-8 place-items-center rounded-full bg-white/95 text-ink-800 shadow-float hover:text-red-700"
+                        >
+                          <X aria-hidden="true" className="size-4" />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {doc === camera && !full && (
+                <button type="button" disabled={locked} className={`${quietButton} mt-1`} onClick={() => onChange(docs.map((d) => (d.id === doc.id ? { ...d, closed: true } : d)))}>
+                  Done with this document
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

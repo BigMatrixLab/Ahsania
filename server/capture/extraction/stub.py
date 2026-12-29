@@ -29,6 +29,7 @@ STUB_VALUES: dict[str, dict[str, Any]] = {
         "advice": "Review with CT report",
     },
 }
+STUB_VALUES["patient_documents"] = {**STUB_VALUES["prescription"], **STUB_VALUES["radiology_report"], "document_date": "2026-09-01"}
 # The stub is unsure of this value, so the dev app and the e2e test show one amber field.
 UNSURE_PATHS = {"lesions[0].short_axis_cm"}
 SURE, UNSURE = math.log(0.99), math.log(0.5)

@@ -1,4 +1,4 @@
-import { ChevronRight, Download, Search, UserPlus, Users } from "lucide-react";
+import { ChevronRight, Download, FileUp, Search, Users } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { apiUrl } from "../api/client";
@@ -38,10 +38,10 @@ export default function PatientsPage() {
                 Download dataset
               </a>
             )}
-            {me.role === "doctor" && (
-              <Link to="/import-patient" className={primaryButton}>
-                <UserPlus aria-hidden="true" className="size-4" />
-                Import patient
+            {me.role === "doctor" && all.length > 0 && (
+              <Link to="/capture" className={primaryButton}>
+                <FileUp aria-hidden="true" className="size-4" />
+                Upload documents
               </Link>
             )}
           </>
@@ -57,14 +57,14 @@ export default function PatientsPage() {
           title="No patients yet"
           action={
             me.role === "doctor" ? (
-              <Link to="/import-patient" className={primaryButton}>
-                <UserPlus aria-hidden="true" className="size-4" />
-                Import patient
+              <Link to="/capture" className={primaryButton}>
+                <FileUp aria-hidden="true" className="size-4" />
+                Upload documents
               </Link>
             ) : undefined
           }
         >
-          A patient appears here with their first form or capture.
+          A patient appears here with their first uploaded document.
         </EmptyState>
       ) : (
         <div className="space-y-3">

@@ -1,0 +1,140 @@
+# The one upload type for a patient's papers: prescriptions, clinic notes and imaging reports, together or apart.
+# Keys match prescription.yaml and radiology_report.yaml. Only document_date is required, as one file rarely has both.
+key: patient_documents
+version: 1
+phase: 1
+kind: document
+title: Patient documents
+fields:
+- {key: document_date, label: Document date, type: date, required: true, document_date: true, section: Document, hint: the date of this document}
+- {key: prescription_date, label: Prescription date, type: date, section: Document}
+- {key: age_years, label: Age, type: number, unit: years, min: 0, max: 120, section: Patient}
+- key: sex
+  label: Sex
+  type: enum
+  section: Patient
+  options: [male, female, other]
+- {key: symptom_cough, label: Cough, type: boolean, section: Symptoms}
+- {key: symptom_blood, label: Coughing blood, type: boolean, section: Symptoms}
+- {key: symptom_chest_pain, label: Chest pain, type: boolean, section: Symptoms}
+- {key: symptom_breathless, label: Breathlessness, type: boolean, section: Symptoms}
+- {key: symptom_weight_loss, label: Weight loss, type: boolean, section: Symptoms}
+- {key: symptom_fever, label: Fever, type: boolean, section: Symptoms}
+- {key: symptom_hoarse, label: Hoarse voice, type: boolean, section: Symptoms}
+- {key: symptom_swallowing, label: Trouble swallowing, type: boolean, section: Symptoms}
+- {key: symptom_bone_pain, label: Bone pain, type: boolean, section: Symptoms}
+- {key: symptom_neuro, label: 'Headache, fits or weakness', type: boolean, section: Symptoms}
+- {key: symptom_other, label: Other symptoms, type: text, section: Symptoms}
+- {key: symptom_weeks, label: How long, type: number, unit: weeks, min: 0, max: 1000, section: Symptoms}
+- key: smoking_status
+  label: Smoking
+  type: enum
+  section: Smoking and tobacco
+  options: [never, former, current, unknown]
+- key: tobacco_type
+  label: What they smoke
+  type: enum
+  section: Smoking and tobacco
+  options: [cigarette, bidi, both cigarette and bidi, cigar, pipe, hookah, other]
+  show_if:
+    key: smoking_status
+    values: [former, current]
+- key: sticks_per_day
+  label: Cigarettes or bidis a day
+  type: number
+  min: 0
+  max: 200
+  section: Smoking and tobacco
+  show_if:
+    key: smoking_status
+    values: [former, current]
+- key: smoking_years
+  label: Years smoked
+  type: number
+  unit: years
+  min: 0
+  max: 100
+  section: Smoking and tobacco
+  show_if:
+    key: smoking_status
+    values: [former, current]
+- {key: past_tb, label: Treated for TB before, type: boolean, section: Past history}
+- {key: past_copd, label: COPD, type: boolean, section: Past history}
+- {key: past_asthma, label: Asthma, type: boolean, section: Past history}
+- {key: past_diabetes, label: Diabetes, type: boolean, section: Past history}
+- {key: past_hypertension, label: High blood pressure, type: boolean, section: Past history}
+- {key: past_heart, label: Heart disease, type: boolean, section: Past history}
+- {key: past_kidney, label: Kidney disease, type: boolean, section: Past history}
+- {key: past_liver, label: Liver disease or hepatitis, type: boolean, section: Past history}
+- {key: past_cancer, label: Another cancer before, type: boolean, section: Past history}
+- key: past_cancer_site
+  label: Which cancer
+  type: text
+  section: Past history
+  show_if:
+    key: past_cancer
+    values: [true]
+- {key: allergies, label: Drug allergies, type: text, section: Past history}
+- {key: current_medicines, label: Current medicines, type: text, hint: Note any blood thinner before a biopsy, section: Past history}
+- {key: weight_kg, label: Weight, type: number, unit: kg, min: 10, max: 300, section: Examination}
+- {key: height_cm, label: Height, type: number, unit: cm, min: 50, max: 250, section: Examination}
+- {key: spo2_percent, label: SpO2, type: number, unit: '%', min: 50, max: 100, section: Examination}
+- {key: pulse_bpm, label: Pulse, type: number, unit: per min, min: 20, max: 250, section: Examination}
+- {key: bp_systolic, label: BP systolic, type: number, unit: mmHg, min: 50, max: 300, section: Examination}
+- {key: bp_diastolic, label: BP diastolic, type: number, unit: mmHg, min: 20, max: 200, section: Examination}
+- key: histology
+  label: Histology
+  type: enum
+  section: Diagnosis
+  options: [adenocarcinoma, squamous cell carcinoma, small cell carcinoma, large cell carcinoma, NSCLC-NOS, other, not yet known]
+- key: tumor_side
+  label: Side
+  type: enum
+  section: Diagnosis
+  options: [right lung, left lung, both]
+- key: stage_group
+  label: Stage
+  type: enum
+  section: Diagnosis
+  options: [IA1, IA2, IA3, IB, IIA, IIB, IIIA, IIIB, IIIC, IVA, IVB, limited (small cell), extensive (small cell)]
+- {key: diagnosis_text, label: Diagnosis as written, type: text, section: Diagnosis, hint: 'the diagnosis line of a prescription or note, copied as written'}
+- key: medicines
+  label: Medicine
+  type: group
+  repeat: true
+  section: Medicines
+  fields:
+  - {key: name, label: Medicine, type: text, hint: brand or generic name as written}
+  - {key: strength, label: Strength, type: text, hint: e.g. 500 mg}
+  - {key: dose, label: Dose, type: text, hint: 'as written, e.g. 1+0+1 or twice daily'}
+  - {key: duration, label: For how long, type: text, hint: e.g. 7 days}
+- {key: investigations_advised, label: Tests advised, type: text, section: Advice}
+- {key: advice, label: Advice, type: text, section: Advice}
+- {key: follow_up_date, label: Come back on, type: date, section: Advice}
+- {key: modality, label: Modality, type: enum, options: [CT, MRI, X-ray, PET-CT], section: Imaging report}
+- {key: study_date, label: Study date, type: date, section: Imaging report}
+- {key: contrast, label: Contrast given, type: boolean, section: Imaging report}
+- key: lesions
+  section: Imaging report
+  label: Lesion
+  type: group
+  repeat: true
+  fields:
+    - key: lobe
+      label: Lobe
+      type: enum
+      options:
+        - {value: RUL, synonyms: [right upper lobe, rt upper lobe]}
+        - {value: RML, synonyms: [right middle lobe, rt middle lobe]}
+        - {value: RLL, synonyms: [right lower lobe, rt lower lobe]}
+        - {value: LUL, synonyms: [left upper lobe, lt upper lobe]}
+        - {value: LLL, synonyms: [left lower lobe, lt lower lobe]}
+        - {value: other}
+    - {key: long_axis_cm, label: Long axis, type: number, unit: cm, min: 0.1, max: 20}
+    - {key: short_axis_cm, label: Short axis, type: number, unit: cm, min: 0.1, max: 20}
+    - {key: description, label: Description, type: text, hint: "e.g. spiculated, cavitating, ground-glass"}
+- {key: lymph_nodes, label: Lymph nodes, type: text, section: Imaging report}
+- {key: metastasis_sites, label: Metastasis sites, type: text, section: Imaging report}
+- {key: pleural_effusion, label: Pleural effusion, type: enum, options: [none, left, right, bilateral], section: Imaging report}
+- {key: reported_change, label: Change vs previous study, type: enum, options: [new, increased, decreased, stable, not stated], section: Imaging report}
+- {key: impression, label: Impression, type: text, section: Imaging report}

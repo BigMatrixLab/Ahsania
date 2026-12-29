@@ -42,7 +42,7 @@ export interface RecordFilter {
   reg_no?: string;
 }
 
-export function useRecords(filter: RecordFilter, enabled = true) {
+export function useRecords(filter: RecordFilter, enabled = true, poll = false) {
   const params = new URLSearchParams();
   if (filter.status) params.set("status", filter.status);
   if (filter.mine) params.set("mine", "true");
@@ -51,6 +51,7 @@ export function useRecords(filter: RecordFilter, enabled = true) {
     queryKey: ["records", filter],
     queryFn: () => api<RecordSummary[]>(`/records?${params}`),
     enabled,
+    refetchInterval: (query) => (poll && (query.state.data ?? []).some((record) => record.status === "processing") ? 2000 : false),
   });
 }
 

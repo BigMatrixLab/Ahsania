@@ -150,6 +150,7 @@ function Section({ name, fields, ctx, startOpen }: { name: string; fields: Field
 }
 
 const SHELL: Partial<Record<AiColour, string>> = {
+  green: "-mx-2 rounded-lg bg-emerald-50 p-2 ring-1 ring-emerald-300",
   amber: "-mx-2 rounded-lg bg-amber-50 p-2 ring-1 ring-amber-300",
   red: "-mx-2 rounded-lg bg-red-50 p-2 ring-1 ring-red-300",
 };
@@ -544,7 +545,7 @@ function display(value: unknown): string {
   return typeof value === "number" || typeof value === "string" ? String(value) : "";
 }
 
-export function NumberInput({ id, value, unit, onChange, className }: { id: string; value: unknown; unit?: string; onChange: (v: unknown) => void; className: string }) {
+export function NumberInput({ id, value, unit, onChange, className, label, placeholder }: { id: string; value: unknown; unit?: string; onChange: (v: unknown) => void; className: string; label?: string; placeholder?: string }) {
   const [text, setText] = useState(display(value));
   useEffect(() => {
     // Only resync when the stored value changed from outside (e.g. a reload), never while typing "2." -> 2.
@@ -555,6 +556,8 @@ export function NumberInput({ id, value, unit, onChange, className }: { id: stri
     <div className="relative">
       <input
         id={id}
+        aria-label={label}
+        placeholder={placeholder}
         type="text"
         inputMode="decimal"
         autoComplete="off"

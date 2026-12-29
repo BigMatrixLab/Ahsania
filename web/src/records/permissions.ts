@@ -22,9 +22,10 @@ function isBlankDeep(value: unknown): boolean {
   return isEmptyValue(value);
 }
 
-/** Mirrors the server: reading again is for a photo the AI could not read, while nothing has been typed that it could overwrite. */
+/** Mirrors the server: a photo that was not read, or could not be read, can be read while the form is still empty. */
 export function canReadAgain(role: Role, r: { status: Status; extraction_status: string }, values: Record<string, unknown>): boolean {
-  return role === "doctor" && r.status === "draft" && r.extraction_status === "failed" && isBlankDeep(values);
+  const unread = r.extraction_status === "failed" || r.extraction_status === "skipped";
+  return role === "doctor" && r.status === "draft" && unread && isBlankDeep(values);
 }
 
 /** Mirrors capture.workflow.rules.can_delete: a doctor's own capture, until it has gone to the admin once. */

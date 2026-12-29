@@ -129,9 +129,17 @@ def test_reading_again_never_overwrites_what_was_typed(db, ai_settings, ai_docto
     assert act(ai_doctor, cleared).status_code == 200
 
 
-@pytest.mark.parametrize("by_hand", [True, False])
-def test_only_a_failed_reading_can_be_tried_again(db, ai_doctor, upload, by_hand):
-    body = upload(ai_doctor, pages=(PHOTO,), fill_by_hand=by_hand).json()
+def test_a_photo_saved_to_fill_by_hand_can_be_read_while_the_form_is_empty(db, ai_doctor, upload):
+    body = upload(ai_doctor, pages=(PHOTO,), fill_by_hand=True).json()
+    assert (body["status"], body["extraction_status"]) == ("draft", "skipped")
+    again = act(ai_doctor, body)
+    assert again.status_code == 200, again.text
+    assert (again.json()["status"], again.json()["extraction_status"]) == ("processing", "pending")
+
+
+def test_a_reading_still_in_progress_cannot_be_started_again(db, ai_doctor, upload):
+    body = upload(ai_doctor, pages=(PHOTO,)).json()
+    assert body["status"] == "processing"
     assert act(ai_doctor, body).status_code == 409
 
 

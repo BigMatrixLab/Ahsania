@@ -1,4 +1,4 @@
-import { Camera, CornerUpLeft, FileSearch, FileText, Inbox, UserPlus, type LucideIcon } from "lucide-react";
+import { CornerUpLeft, FileSearch, FileText, FileUp, Inbox, type LucideIcon } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { useRecords } from "../api/hooks";
 import { useCurrentUser } from "../auth/RequireAuth";
@@ -106,15 +106,15 @@ function DoctorHome({ name }: { name: string }) {
             </Panel>
           )}
           <Panel title="My drafts" icon={FileText} count={otherDrafts.length} flush>
-            {drafts.isPending ? <ListSkeleton rows={2} /> : <RecordList records={otherDrafts} empty="No drafts. Start with a new capture or import a patient." />}
+            {drafts.isPending ? <ListSkeleton rows={2} /> : <RecordList records={otherDrafts} empty="No drafts. Start by uploading documents." />}
           </Panel>
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-16">
           <Panel title="Quick actions">
             <div className="space-y-2">
-              <ActionCard primary to="/capture" icon={Camera} title="New capture" text="Photo of a report or film" />
-              <ActionCard to="/import-patient" icon={UserPlus} title="Import patient" text="From the hospital system" />
+              <ActionCard primary to="/capture" icon={FileUp} title="Upload documents" text="A patient's prescriptions and reports, together" />
+              <ActionCard to="/review" icon={FileSearch} title="Review uploads" text="Compare pages with the filled forms" />
             </div>
           </Panel>
         </aside>

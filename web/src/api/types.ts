@@ -132,11 +132,24 @@ export interface ReadingWarning {
   field: string | null;
 }
 
+/** A chart answer a later document contradicts. The chart keeps its own value until the doctor decides. */
+export interface ChartConflict {
+  field: string;
+  value: unknown;
+  /** The document that says this. */
+  record_id: string;
+}
+
 export interface Extraction {
   model: string;
   fields: Record<string, AiField>;
   emr?: EmrFill | null;
   warnings?: ReadingWarning[];
+  /** Chart fields filled from an uploaded document. */
+  from_documents?: { record_id: string; template: string; fields: string[] }[];
+  conflicts?: ChartConflict[];
+  /** On a document: the baseline form was locked, so its answers were not merged. */
+  chart_locked?: boolean;
 }
 
 export interface PacsPull {
@@ -165,6 +178,8 @@ export interface RecordSummary {
   /** AI fields still holding an amber / red value (the queue's 🟡/🔴 counts). */
   ai_amber: number;
   ai_red: number;
+  /** Chart answers a later document contradicts. */
+  conflict_count?: number;
   /** Sent to the admin at least once; such a record can no longer be deleted. */
   sent_to_admin: boolean;
 }

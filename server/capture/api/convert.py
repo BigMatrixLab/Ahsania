@@ -61,6 +61,9 @@ def extraction_view(record: Record) -> dict[str, Any] | None:
         "fields": fields,
         "emr": record.extraction.get("emr"),
         "warnings": record.extraction.get("warnings", []),
+        "from_documents": record.extraction.get("from_documents") or [],
+        "conflicts": record.extraction.get("conflicts") or [],
+        "chart_locked": bool(record.extraction.get("chart_locked")),
     }
 
 
@@ -93,6 +96,7 @@ def record_summary(record: Record, last_event: ReviewEvent | None, sent_to_admin
         last_event=_last_event(last_event),
         ai_amber=ai_amber,
         ai_red=ai_red,
+        conflict_count=len((record.extraction or {}).get("conflicts") or []) if record.status == "draft" else 0,
         sent_to_admin=sent_to_admin,
     )
 

@@ -63,7 +63,15 @@ export default function RecordPage() {
   return <RecordView key={record.data.id} record={record.data} />;
 }
 
-function RecordView({ record: r }: { record: RecordDetail }) {
+/** The document's own form without its page chrome, for the review desk. */
+export function EmbeddedRecord({ id }: { id: string }) {
+  const record = useRecord(id);
+  if (record.isPending) return <ListSkeleton />;
+  if (record.isError) return <Notice tone="error">{record.error.message}</Notice>;
+  return <RecordView key={record.data.id} record={record.data} embedded />;
+}
+
+function RecordView({ record: r, embedded = false }: { record: RecordDetail; embedded?: boolean }) {
   const me = useCurrentUser();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -116,6 +124,7 @@ function RecordView({ record: r }: { record: RecordDetail }) {
     latest.current = updated;
     queryClient.setQueryData(["record", updated.id], updated);
     void queryClient.invalidateQueries({ queryKey: ["records"] });
+    if (embedded) void queryClient.invalidateQueries({ queryKey: ["patients"] });
   }
 
   function failed(e: unknown, fallback: string) {
@@ -281,13 +290,18 @@ function RecordView({ record: r }: { record: RecordDetail }) {
             Reopen…
           </button>
         )}
-        {canDelete(me, r) && <DeleteButton recordId={r.id} onDeleted={() => navigate("/", { state: { notice: "Capture deleted." } })} />}
+        {!embedded && canDelete(me, r) && <DeleteButton recordId={r.id} onDeleted={() => navigate("/", { state: { notice: "Capture deleted." } })} />}
       </div>
     </div>
   );
 
   return (
     <div className={`space-y-4 ${isForm ? "mx-auto max-w-6xl" : ""}`}>
+      {embedded ? (
+        <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-900">
+          {r.template_title} <StatusBadge status={r.status} />
+        </h2>
+      ) : (
       <PageHeader
         back={{ to: `/patients/${encodeURIComponent(r.reg_no)}`, label: `Patient ${r.reg_no}` }}
         title={r.template_title}
@@ -299,6 +313,7 @@ function RecordView({ record: r }: { record: RecordDetail }) {
           </>
         }
       />
+      )}
 
       {r.duplicate_of.length > 0 && (
         <Notice tone="warn">
@@ -327,6 +342,18 @@ function RecordView({ record: r }: { record: RecordDetail }) {
             </button>
           )}
         </div>
+      )}
+      {r.status === "draft" && r.extraction_status === "skipped" && (
+        <Notice tone="warn">
+          This photo was not read, so the form is empty.
+          {canReadAgain(me.role, r, values) ? (
+            <button type="button" disabled={busy} onClick={() => void run("read_again")} className={`${secondaryButton} ml-2`}>
+              Read the photo
+            </button>
+          ) : (
+            " Fill it in by hand."
+          )}
+        </Notice>
       )}
       {r.status === "draft" && r.extraction_status === "failed" && (
         <Notice tone="warn">
@@ -372,7 +399,7 @@ function RecordView({ record: r }: { record: RecordDetail }) {
         </Notice>
       )}
 
-      {isForm ? (
+      {isForm || embedded ? (
         <div className="space-y-4">
           {form}
           {actionBar}
@@ -386,7 +413,7 @@ function RecordView({ record: r }: { record: RecordDetail }) {
           </div>
         </div>
       )}
-      <History events={r.events} isForm={isForm} />
+      {!embedded && <History events={r.events} isForm={isForm} />}
     </div>
   );
 }

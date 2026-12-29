@@ -5,8 +5,8 @@ import { apiUrl } from "../api/client";
 import type { FileOut, SourceBox } from "../api/types";
 import { card, secondaryButton } from "../ui/styles";
 
-/** The record's photos. `marks` outline where the tapped field's value was read. */
-export function PageViewer({ files, marks = [] }: { files: FileOut[]; marks?: SourceBox[] }) {
+/** The record's photos. `marks` outline where the tapped field's value was read. `fit` keeps the page inside the review pane. */
+export function PageViewer({ files, marks = [], fit = false }: { files: FileOut[]; marks?: SourceBox[]; fit?: boolean }) {
   const pages = files.filter((f) => f.kind === "page");
   const [index, setIndex] = useState(0);
   const [size, setSize] = useState<{ id: string; w: number; h: number } | null>(null);
@@ -41,7 +41,7 @@ export function PageViewer({ files, marks = [] }: { files: FileOut[]; marks?: So
             <img
               src={apiUrl(`/api/files/${file.id}`)}
               alt={`Page ${current + 1}`}
-              className="w-full rounded-lg border border-ink-200"
+              className={fit ? "mx-auto max-h-[calc(100dvh-16rem)] w-auto max-w-full rounded-lg border border-ink-200 object-contain" : "w-full rounded-lg border border-ink-200"}
               onLoad={(e) => setSize({ id: file.id, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
             />
             {natural &&

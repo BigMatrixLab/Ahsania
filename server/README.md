@@ -92,6 +92,7 @@ repeats from an earlier page. For a document of several pages, the text of all p
 fields that are still blank; those show amber. Pages that could not be read, and answers on which pages differ, are
 listed under "Check before approving" for the doctor and the admin. When nothing could be read, the doctor can press
 "Read again" as long as the form is empty. The page text is used in memory only: it is never stored or logged.
+After a document is read, the same page text is looked at once more to fill the patient's chart: baseline first visit, treatment, and toxicity, follow-up and outcome, every section. Only blank chart answers are filled. A chart already sent to the admin, or approved, is left as it is.
 
 To try it with made-up documents, borrow the `BEDROCK_API_KEY`, `BEDROCK_REGION` and `BEDROCK_OCR_MODEL` lines of
 another project's env file. Nothing else in the file is used, and nothing is copied:

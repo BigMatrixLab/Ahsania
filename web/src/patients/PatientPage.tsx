@@ -1,17 +1,18 @@
-import { Camera, ClipboardList, FileText, Stethoscope, UserPlus } from "lucide-react";
+import { ClipboardCheck, ClipboardList, FileText, FileUp, Stethoscope } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { usePacsPull, usePatient } from "../api/hooks";
 import type { PatientDetail } from "../api/types";
 import { useCurrentUser } from "../auth/RequireAuth";
 import { RecordList } from "../records/RecordList";
+import { CHART_FORMS } from "../review/group";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
 import { Datum, Panel } from "../ui/Panel";
 import { ListSkeleton } from "../ui/Skeleton";
 import { primaryButton, secondaryButton } from "../ui/styles";
 import { PatientRecordTable } from "./PatientRecordTable";
-import { NEW_PATIENT_FORM, profileLine, smoking } from "./summary";
+import { profileLine, smoking } from "./summary";
 
 type Tab = "record" | "documents";
 
@@ -77,7 +78,7 @@ export default function PatientPage() {
   if (patient.isError) return <Notice tone="error">{patient.error.message}</Notice>;
   const p = patient.data;
   const tab: Tab = params.get("tab") === "documents" ? "documents" : "record";
-  const hasForm = p.records.some((r) => r.template_key === NEW_PATIENT_FORM);
+  const hasDocuments = p.records.some((r) => !CHART_FORMS.has(r.template_key));
 
   const tabs: { id: Tab; label: string; icon: typeof FileText; count?: number }[] = [
     { id: "record", label: "Patient record", icon: ClipboardList },
@@ -87,15 +88,15 @@ export default function PatientPage() {
   const actions =
     me.role === "doctor" ? (
       <>
-        {!hasForm && (
-          <Link to={`/import-patient?patient=${encodeURIComponent(p.reg_no)}`} className={secondaryButton}>
-            <UserPlus aria-hidden="true" className="size-4" />
-            Import from hospital
+        {hasDocuments && (
+          <Link to={`/review/${encodeURIComponent(p.reg_no)}`} className={secondaryButton}>
+            <ClipboardCheck aria-hidden="true" className="size-4" />
+            Review uploads
           </Link>
         )}
         <Link to={`/capture?patient=${encodeURIComponent(p.reg_no)}`} className={primaryButton}>
-          <Camera aria-hidden="true" className="size-4" />
-          New capture
+          <FileUp aria-hidden="true" className="size-4" />
+          Upload documents
         </Link>
       </>
     ) : undefined;
